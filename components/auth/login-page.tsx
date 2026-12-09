@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { toast } from "sonner"
 import SpotlightCard from "@/components/ui/spotlight-card"
+import PasswordHelp from "@/components/auth/password-help"
 import { REGISTRATION_ENABLED, REGISTRATION_DISABLED_MESSAGE } from "@/lib/auth-config"
 
 interface LoginUser {
@@ -33,6 +34,16 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
   const [password, setPassword] = useState("")
   const [isLoading, setIsLoading] = useState(false)
   const [bgReady, setBgReady] = useState(false)
+  const [emailRecoveryEnabled,setEmailRecoveryEnabled] = useState(false)
+
+  useEffect(()=>{
+    const controller=new AbortController()
+    fetch("/api/account-recovery",{signal:controller.signal})
+      .then(response=>response.ok?response.json():null)
+      .then(data=>{if(data?.emailEnabled&&!controller.signal.aborted)setEmailRecoveryEnabled(true)})
+      .catch(()=>{})
+    return ()=>controller.abort()
+  },[])
 
   useEffect(() => {
     let cancelled = false
@@ -282,6 +293,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                   {isLoading ? "Logging in..." : "Log in"}
                 </Button>
 
+                <PasswordHelp username={username} />
                 {registrationAllowed ? (
                   <button
                     type="button"
@@ -316,17 +328,18 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                 </div>
 
                 <div>
-                  <label htmlFor="register-name" className="block text-sm font-bold mb-2 text-white">Name</label>
+                  <label htmlFor="register-name" className="block text-sm font-bold mb-2 text-white">Username</label>
                   <Input
                     id="register-name"
                     name="name"
-                    autoComplete="name"
+                    autoComplete="username"
                     type="text"
-                    placeholder="Enter your name"
+                    placeholder="Choose a username"
                     value={registerName}
                     onChange={(e) => setRegisterName(e.target.value)}
                     className="text-base py-3 border-2 border-amber-100 focus:border-lime-700 rounded-xl bg-white/80 focus:bg-white text-gray-900"
                   />
+                  {emailRecoveryEnabled&&<p className="mt-2 text-xs text-white">After registering, verify your recovery email in Settings.</p>}
                 </div>
 
                 <div>

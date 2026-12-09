@@ -1610,4 +1610,26 @@ main[data-stage="characters"] .story-content>.wood-title { font-size:28px; color
 }
 
 /* Tony-only research controls. */
+.drama-comic-layout-probe { position:absolute; left:0; top:0; visibility:hidden; pointer-events:none; }
+.drama-comic-layout-probe.drama-character-writing { max-width:none; }
+.drama-comic-image { display:block; width:100%; height:auto; margin:12px auto; border:1px solid #c7ab7e; border-radius:12px; }
+.drama-finish .finish-layout { margin-top:0; }
+.drama-comic-title,.drama-comic-title form { display:flex; align-items:center; gap:10px; min-width:0; }
+.drama-comic-title form { width:100%; }
+.drama-comic-title h2 { min-width:0; overflow-wrap:anywhere; }
+.drama-comic-title .icon-button { flex:0 0 auto; background:#f4ecd8; color:#694d37; }
+.drama-comic-title input { flex:1; min-width:0; padding:5px 9px; border:1px solid #b99c6e; border-radius:8px; color:#614629; background:#fffef7; font:inherit; font-weight:900; }
+.drama-comic-title input:focus-visible { outline:2px solid #9070be; outline-offset:2px; }
+.drama-comic-placeholder { padding:24px; text-align:center; background:#f8eed7; border:1px dashed #c7ab7e; border-radius:12px; }
+.drama-comic-placeholder button { margin:12px auto 0; }
+.drama-comic-script { margin-top:16px; border-top:1px solid #dfcba8; padding-top:12px; }
+.drama-comic-script summary { cursor:pointer; font-weight:800; color:#634b35; }
+.teacher-drama-comic { margin:16px 0 22px; }
+.teacher-drama-comic a { color:#674a8a; text-decoration:underline; font-weight:800; }
+@media print {
+  .drama-comic-title { display:none!important; }
+  .drama-comic-paper .drama-comic-image { border:0; border-radius:0; }
+  .drama-comic-paper .drama-comic-script:not([open]) { display:none; }
+}
+
 .process-controls{position:fixed;right:18px;bottom:90px;z-index:70}.process-open{display:flex;align-items:center;gap:8px;padding:10px 14px;border:1px solid #d9c7ad;border-radius:12px;background:#fff9ed;color:#3a5065;box-shadow:0 3px 12px #45341c18;font-size:14px}.process-controls .modal-backdrop{z-index:180}.process-panel{display:grid;gap:14px;padding-top:12px}.process-panel p[role=status]{font-weight:700}.process-panel select{padding:10px;border:1px solid #decba8;border-radius:8px;background:#fffefa;width:100%}.process-panel input{box-sizing:border-box}.process-check{flex-direction:row;align-items:center;font-size:14px}.process-check input{width:18px}.process-export-buttons{display:flex;gap:12px;flex-wrap:wrap}.process-export-buttons a[aria-disabled=true]{pointer-events:none;opacity:.4}

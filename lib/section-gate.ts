@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { Story } from './types';
 import { sectionSignature } from './story-plan';
 
-export const GATE_VERSION = 3;
+export const GATE_VERSION = 4;
 const versionHash = (story: Pick<Story,'sections'|'canvas'|'characterSnapshots'>, section:number, version:number) => createHash('sha256').update(`${version}:`+sectionSignature(story, section)).digest('hex');
 export const gateHash = (story: Pick<Story,'sections'|'canvas'|'characterSnapshots'>, section:number) => versionHash(story, section, GATE_VERSION);
 const tokensOf = (text:string) => text.toLowerCase().match(/[a-z0-9]+(?:'[a-z]+)?/g) || [];
@@ -25,13 +25,29 @@ export function repeatsEarlier(text:string, earlier:string[]) {
 }
 
 export function draftBasics(text: string, _previous: string[] = []) {
-    if (!text.trim()) return 'Write your idea for this part. A short sentence is welcome.';
+    const words=text.match(/[\p{L}\p{N}]+(?:['’\-][\p{L}\p{N}]+)*/gu)||[];
+    if(words.length<=10)return 'Could you write at least 11 words in this part?';
     const tokens = text.toLowerCase().match(/\p{L}+(?:['’]\p{L}+)?/gu) || [];
     if (!tokens.length) return 'Tell us your idea using words so we can understand it.';
-    // No length or vocabulary-diversity requirement. Only obvious filler is blocked locally.
-    const repeatedLetters = tokens.every(token => /^(\p{L})\1{5,}$/u.test(token));
-    if (repeatedLetters) return 'Tell us what you mean instead of repeating the same letters.';
+    const suspicious=tokens.filter(token=>/^(\p{L})\1{3,}$/u.test(token)||/^(?:asdf|qwerty|zxcv|hjkl)/i.test(token)||/^[a-z]{6,}$/i.test(token)&&!/[aeiouy]/i.test(token));
+    if(suspicious.length>=Math.ceil(tokens.length/2))return 'Could you replace the unclear text with words that explain your idea?';
     return '';
+}
+
+/** Labels and saved character names are the concrete story-plan elements. */
+export function canvasElements(story:Pick<Story,'canvas'|'characterSnapshots'>) {
+    const items=[...(story.canvas?.nodes||[]).map(n=>({id:n.id,label:String(n.label||'').trim()})),...(story.characterSnapshots||[]).map(c=>({id:c.id,label:String(c.name||'').trim()}))];
+    return items.filter(x=>x.label && !/^(?:new idea|note|character|setting|object)$/i.test(x.label)).slice(0,40);
+}
+export function mentionsCanvasElement(text:string, elements:{id:string;label:string}[]) {
+    const normalized=text.toLocaleLowerCase();
+    const contains=(term:string)=>new RegExp(`(?<![\\p{L}\\p{N}])${term.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}(?:s|es)?(?![\\p{L}\\p{N}])`,'iu').test(normalized);
+    return elements.some(({label})=>{
+        const phrase=label.toLocaleLowerCase();if(contains(phrase))return true;
+        // Match the head of a simple label ("golden key" -> "key"), not an adjective alone.
+        const head=phrase.split(/\s+/).at(-1)||'';
+        return /^[\p{L}]{3,}$/u.test(head)&&!/^(?:with|from|that|this|scene|story|goal|task|idea|character)$/i.test(head)&&contains(head);
+    });
 }
 
 type GateStory = Pick<Story,'sections'|'canvas'|'characterSnapshots'>;
@@ -51,7 +67,7 @@ export function reviewChecks(story:GateStory,section:number,review:any) {
 export function approvedSections(story: Pick<Story,'sections'|'canvas'|'characterSnapshots'>, events: { payload:unknown }[]) {
     return Array.from({length:5},(_,section) => events.some(e => {
         const p = e.payload as {section?:number;hash?:string};
-        // Previously passed, unchanged writing remains passed under the more lenient policy.
-        return !draftBasics(story.sections[section]||'') && p.section === section && (p.hash === gateHash(story,section) || p.hash === versionHash(story,section,2));
+        // Only an unchanged paragraph checked under the current content policy remains passed.
+        return !draftBasics(story.sections[section]||'') && p.section === section && p.hash === gateHash(story,section);
     }));
 }

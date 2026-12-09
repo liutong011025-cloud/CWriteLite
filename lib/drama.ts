@@ -1,4 +1,4 @@
-import type { Character, DramaLine, DramaProject, DramaScene, Story, StoryCanvas } from './types';
+import type { Character, DramaComicLayout, DramaLine, DramaProject, DramaScene, Story, StoryCanvas } from './types';
 
 export const MAX_DRAMA_SCENES = 6;
 export const DRAMA_ACTOR_WIDTH = 26;
@@ -16,6 +16,17 @@ const safeImage = (s: unknown) => {
     const url = safeText(s, 3000000);
     return /^(?:https:\/\/|\/(?!\/)|data:image\/(?:png|webp);base64,)/.test(url) ? url : '';
 };
+function normalizeComicLayout(layout:DramaComicLayout | undefined, actors:Set<string>):DramaComicLayout|undefined {
+    if (!layout || !Number.isFinite(layout.width) || !Number.isFinite(layout.height) || layout.width<160 || layout.height<180 || layout.width>4000 || layout.height>1800 || layout.width/layout.height<.35 || layout.width/layout.height>5 || !Array.isArray(layout.bubbles)) return;
+    const seen = new Set<string>();
+    const bubbles = layout.bubbles.slice(0,8).flatMap(b=>{
+        if(!b || !actors.has(b.characterId) || seen.has(b.characterId) || !['above','below','left','right'].includes(b.side)
+            || ![b.left,b.top,b.width,b.height,b.anchor,b.fontSize].every(Number.isFinite)) return [];
+        seen.add(b.characterId);
+        return [{characterId:b.characterId,left:bounded(b.left,0,layout.width-30,0),top:bounded(b.top,0,layout.height-24,0),width:bounded(b.width,30,layout.width,100),height:bounded(b.height,24,layout.height,50),anchor:bounded(b.anchor,0,Math.max(b.width,b.height),0),side:b.side,fontSize:bounded(b.fontSize,10,30,17)}];
+    });
+    return {width:layout.width,height:layout.height,bubbles};
+}
 /** The cast is owned by the work's user; unknown actors/speakers are discarded. */
 export function normalizeDrama(input: unknown, cast: Character[]): DramaProject {
     const source = input as Partial<DramaProject> | undefined;
@@ -35,7 +46,8 @@ export function normalizeDrama(input: unknown, cast: Character[]): DramaProject 
             return {id:lineId, kind:(['dialogue','thought','action'].includes(l.kind) ? l.kind : 'dialogue') as 'dialogue'|'thought'|'action', characterId:actorIds.has(l.characterId) ? l.characterId : '', text:safeText(l.text, 1500)};
         });
         const archivedLines=(Array.isArray(s?.archivedLines)?s.archivedLines:[]).slice(0,160).filter(l=>l?.kind==='action'||actorIds.has(l?.characterId)).map(l=>({id:safeText(l.id,100),kind:(['dialogue','thought','action'].includes(l.kind)?l.kind:'dialogue') as DramaLine['kind'],characterId:actorIds.has(l.characterId)?l.characterId:'',text:safeText(l.text,1500)}));
-        return {id, name:safeText(s?.name, 80) || `Scene ${index + 1}`, backgroundPrompt:safeText(s?.backgroundPrompt), settingDescription:safeText(s?.settingDescription, 500), backgroundImageUrl:safeImage(s?.backgroundImageUrl), sceneDescription:safeText(s?.sceneDescription), notes:safeText(s?.notes), actors, lines,archivedLines};
+        const comicLayout = normalizeComicLayout(s?.comicLayout,actorIds);
+        return {id, name:safeText(s?.name, 80) || `Scene ${index + 1}`, backgroundPrompt:safeText(s?.backgroundPrompt), settingDescription:safeText(s?.settingDescription, 500), backgroundImageUrl:safeImage(s?.backgroundImageUrl), sceneDescription:safeText(s?.sceneDescription), notes:safeText(s?.notes), actors, lines,archivedLines,...(comicLayout?{comicLayout}:{})};
     });
     if (!scenes.length) scenes.push(blankDramaScene('scene-1'));
     const project={scenes, activeScene:Math.floor(bounded(source?.activeScene, 0, scenes.length - 1, 0))};

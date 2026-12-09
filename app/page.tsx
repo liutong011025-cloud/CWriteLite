@@ -10,7 +10,8 @@ import NavigationPage from '@/components/stages/navigation-page';
 import type { User, Character, Story, MapFlagItem } from '@/lib/types';
 import { STAGES } from '@/lib/types';
 import { editableStory } from '@/lib/story-plan';
-import { api, Logo, IdeaPackButton, PortraitCard, WoodTitle, Bear, Modal } from '@/components/lite/common';
+import { api, IdeaPackButton, PortraitCard, WoodTitle, Bear, Modal } from '@/components/lite/common';
+import { StorySiteHeader } from '@/components/lite/story-site-header';
 import CharacterStudio from '@/components/lite/character-studio';
 import PageGuide from '@/components/lite/page-guide';
 import PageTransition from '@/components/lite/page-transition';
@@ -21,12 +22,55 @@ import { Mountain, WritingPage, FinishPage } from '@/components/lite/writing';
 import {isDrama,writingType} from '@/lib/drama';
 import DiscardDraft from '@/components/lite/discard-draft';
 import CharacterPackCard from '@/components/lite/character-pack-card';
+import AdventureMap from '@/components/lite/adventure-map';
+import InspirationPlatformer from '@/components/lite/inspiration-platformer';
+import StudentHome from '@/components/lite/student-home';
+import { VillageNavigation, type VillageNavId } from '@/components/lite/village-navigation';
+import { villageDestination } from '@/lib/village-destination';
+import { prepareIdeaPlaygroundSound } from '@/hooks/use-idea-playground-sound';
+import { useIdeaBackpack } from '@/hooks/use-idea-backpack';
+import MyLibrary from '@/components/lite/my-library';
+import SharedLibrary from '@/components/lite/shared-library';
+import { addInspirationCards, inspirationCards, type ChosenIdea } from '@/lib/inspiration-cards';
+import TeacherDashboard from '@/components/teacher/teacher-dashboard';
+import { adventureTopic, unlockedIndex, type AdventureTopicId } from '@/lib/adventure-topics';
+import type { ArcadeGameId } from '@/lib/arcade-cards';
+import './student-destinations.css';
 const JourneyMap = recoverableView(() => import('@/components/stages/journey-map'));
 const ProcessRecorder = recoverableView(() => import('@/components/lite/process-recorder'), true);
 const ProcessControls = recoverableView(() => import('@/components/lite/process-controls'), true);
 const DramaEditor=recoverableView(async()=>{const m=await import('@/components/lite/drama');return {default:m.DramaEditor};});
 const DramaFinish=recoverableView(async()=>{const m=await import('@/components/lite/drama');return {default:m.DramaFinish};});
-type Screen = 'login' | 'farm' | 'map' | 'characters' | 'studio' | 'detail' | 'canvas' | 'mountain' | 'write' | 'finish' | 'stories' | 'pack' | 'settings' | 'visits' | 'otherFarm' | 'teacher' | 'drama-scenes' | 'drama-write' | 'drama-finish';
+const IdeaPlayground = recoverableView(() => import('@/components/lite/idea-playground'));
+const WordMaze = recoverableView(() => import('@/components/lite/word-maze'));
+const ArcadePlayground = recoverableView(() => import('@/components/lite/arcade/arcade-playground'));
+const KnowledgeBackpack = recoverableView(() => import('@/components/lite/knowledge-backpack'));
+type Screen = 'login' | 'home' | 'library' | 'shared-library' | 'library-map' | 'mailbox' | 'farm' | 'map' | 'explore' | 'characters' | 'studio' | 'detail' | 'canvas' | 'mountain' | 'write' | 'finish' | 'stories' | 'pack' | 'settings' | 'visits' | 'otherFarm' | 'teacher' | 'drama-scenes' | 'drama-write' | 'drama-finish' | 'idea-playground' | 'phrase-adventure' | 'word-maze' | 'knowledge-backpack' | ArcadeGameId;
+const navDestinations = {
+    home: 'home',
+    writing: 'map',
+    bookshelf: 'library',
+    lab: 'idea-playground',
+    camp: 'knowledge-backpack',
+    farm: 'farm',
+} as const satisfies Record<VillageNavId, Screen>;
+const navigationSections = {
+    map: 'writing',
+    library: 'bookshelf',
+    'shared-library': 'bookshelf',
+    'library-map': 'bookshelf',
+    'idea-playground': 'lab',
+    'knowledge-backpack': 'camp',
+    farm: 'farm',
+} as const satisfies Partial<Record<Screen, VillageNavId>>;
+type NavigationScreen = keyof typeof navigationSections;
+type BackpackReturn = 'home' | 'word-maze' | Exclude<NavigationScreen, 'knowledge-backpack'> | ArcadeGameId;
+function isNavigationScreen(screen: Screen): screen is NavigationScreen {
+    return Object.hasOwn(navigationSections, screen);
+}
+function isArcadeGame(screen: Screen): screen is ArcadeGameId {
+    return screen === 'river-crossing' || screen === 'star-rescue' || screen === 'bubble-pop';
+}
 type Chapter = {
     mapImageUrl: string;
     mapFlags: MapFlagItem[];
@@ -38,12 +82,23 @@ type Chapter = {
 type MapState = {
     activeChapterIndex: number;
     chapters: Chapter[];
+    adventureUnlocked?: number;
 };
 const blankChapter = (i = 0): Chapter => ({ mapImageUrl: i ? '/secondmap.webp' : '/firstmap.webp', mapFlags: [], currentPin: null });
 const initialMap: MapState = { activeChapterIndex: 0, chapters: [blankChapter()] };
 export default function Page() {
     const [user, setUser] = useState<User | null>(null), [screen, setScreen] = useState<Screen>('login'), [loading, setLoading] = useState(true), [characters, setCharacters] = useState<Character[]>([]), [stories, setStories] = useState<Story[]>([]), [story, setStory] = useState<Story | null>(null), [editing, setEditing] = useState<Character | undefined>(), [detail, setDetail] = useState<Character | null>(null), [chosen, setChosen] = useState<string[]>([]), [profile, setProfile] = useState<any>({}), [mapState, setMapState] = useState<MapState>(initialMap), [saveStatus, setSaveStatus] = useState(''), [publishing, setPublishing] = useState(false), [confirmDelete, setConfirmDelete] = useState<Character | null>(null), [users, setUsers] = useState<any[]>([]), [other, setOther] = useState(''), [vocabUser, setVocabUser] = useState(''), [vocab, setVocab] = useState(''), [pack, setPack] = useState(false), [mapBusy, setMapBusy] = useState(false);
     const [packChosen,setPackChosen]=useState<string[]>([]);
+    const [adventureComplete,setAdventureComplete]=useState<Story|null>(null);
+    const [newAdventureUnlock,setNewAdventureUnlock]=useState<number|null>(null);
+    const [exploreTopic,setExploreTopic]=useState<AdventureTopicId | null>(null);
+    const [libraryChapter,setLibraryChapter]=useState(0);
+    const [backpackReturn, setBackpackReturn] = useState<BackpackReturn>('home');
+    const arcadeGame = isArcadeGame(screen) ? screen
+        : screen === 'knowledge-backpack' && isArcadeGame(backpackReturn) ? backpackReturn : null;
+    const inIdeaPlayground = screen === 'idea-playground' || screen === 'word-maze' || screen === 'phrase-adventure'
+        || screen === 'knowledge-backpack' || arcadeGame !== null;
+    const ideaBackpack = useIdeaBackpack(user?.role === 'student' ? user.id : null, inIdeaPlayground);
     const packScroller=useRef<HTMLDivElement>(null);
     const [creatingPin,setCreatingPin]=useState<{x:number;y:number;kind:'story'|'drama'}|null>(null);
     const creatingStory=useRef(false);
@@ -60,37 +115,34 @@ export default function Page() {
     const storyDeck = deck.filter(c=>chosen.includes(c.id));
     const latest = useRef<Story | null>(null), pending = useRef<ReturnType<typeof setTimeout> | null>(null), queue = useRef(Promise.resolve()), mapRef = useRef(mapState);
     const chapter = mapState.chapters[mapState.activeChapterIndex] || blankChapter();
-    const repairedMapArt=useRef(new Set<string>());
-    useEffect(()=>{
-        if(screen!=='map'||mapBusy)return;
-        const old=chapter.mapFlags.filter(flag=>flag.previewArt?.imageUrl?.startsWith('https://')&&flag.previewArt.source!=='local-preview'&&!flag.previewArt.backgroundRemoved&&!repairedMapArt.current.has(flag.id+flag.previewArt.imageUrl));
-        if(!old.length)return;
-        old.forEach(flag=>repairedMapArt.current.add(flag.id+flag.previewArt!.imageUrl));
-        setMapBusy(true);
-        void (async()=>{
-            try{for(const flag of old){
-                let result=await api('/api/map-update',{storyId:flag.id,repairOnly:true});
-                for(let attempt=0;attempt<12&&result.previewArt&&!result.previewArt.backgroundRemoved&&!result.error;attempt++){
-                    await new Promise(resolve=>setTimeout(resolve,5000));
-                    result=await api('/api/map-update',{storyId:flag.id,repairOnly:true});
-                }
-                if(result.mapState?.chapters?.length){mapRef.current=result.mapState;setMapState(result.mapState);}
-                if(result.error)toast.error(result.message);
-            }}catch(error){toast.error((error as Error).message);}finally{setMapBusy(false);}
-        })();
-    },[screen,mapBusy,chapter.mapFlags]);
+    const libraryMapChapter = mapState.chapters[libraryChapter] || blankChapter();
     const [studioReturn,setStudioReturn]=useState<'characters'|'drama-scenes'|'drama-write'>('characters');
     const [discardDraft,setDiscardDraft]=useState<Story|null>(null),[discardBusy,setDiscardBusy]=useState(false),[growthRetry,setGrowthRetry]=useState<string|null>(null),[growthBusy,setGrowthBusy]=useState(false);
     const refresh = useCallback(async () => { const growthRevision=profileGrowthRevision.current; const data = await api('/api/data'); setUser(data.user); setCharacters(data.characters); setStories(data.stories);
     // A farm read started before growth must not replace the newly grown trees.
-    if(growthRevision===profileGrowthRevision.current)setProfile(data.profile || {}); if (data.mapState?.chapters?.length) {
-        setMapState(data.mapState);
-        mapRef.current = data.mapState;
+    if(growthRevision===profileGrowthRevision.current)setProfile(data.profile || {}); if (data.mapState && typeof data.mapState === 'object') {
+        const nextMap = {...initialMap, ...data.mapState, chapters: data.mapState.chapters?.length ? data.mapState.chapters : initialMap.chapters};
+        setMapState(nextMap);
+        mapRef.current = nextMap;
     } return data; }, []);
     useEffect(() => { api('/api/auth').then(async (d) => { if (d.user) {
         await refresh();
-        setScreen('farm');
+        setScreen('home');
     } }).catch(() => toast.error('Could not connect. Please refresh.')).finally(() => setLoading(false)); }, [refresh]);
+    useEffect(() => {
+        if (loading || screen !== 'home' || user?.role !== 'student') return;
+        const url = new URL(window.location.href);
+        const destination = villageDestination(url.searchParams.get('visit'));
+        if (!destination) return;
+        url.searchParams.delete('visit');
+        window.history.replaceState(window.history.state, '', url);
+        if (destination === 'library-map') {
+            const map = mapRef.current;
+            setLibraryChapter(Math.min(map.activeChapterIndex, map.chapters.length - 1));
+        }
+        if (destination === 'knowledge-backpack') setBackpackReturn('home');
+        setScreen(destination);
+    }, [loading, screen, user?.role]);
     function save(s: Story) {
         setSaveStatus('Saving…');
         // While a request runs, keep the newest draft instead of queuing every older snapshot.
@@ -147,7 +199,7 @@ export default function Page() {
         if(to===screen)return;
         try { await changePage('Saving and opening your page…',async()=>{
             await flush();setScreen(to);
-            if(['farm','stories'].includes(to))void refresh().catch(()=>{});
+            if(['home','farm','library','library-map','mailbox','stories','map'].includes(to))void refresh().catch(()=>{});
         }); } catch { /* The save status already offers Retry; keep the current draft open. */ }
     }
     function event(type: string, payload: unknown) { void api('/api/data', { action: 'event', storyId: story?.id, type, payload }).catch(() => { }); }
@@ -168,8 +220,23 @@ export default function Page() {
     async function newStory(pin?: {
         x: number;
         y: number;
-    }, kind:'story'|'drama'='story') { if(creatingStory.current||changingPage.current)return; creatingStory.current=true; setCreatingPin({...pin||chapter.currentPin||{x:50,y:50},kind}); try { await changePage(`Starting your ${kind}…`,async()=>{await flush(); const r = await api('/api/data', { action: 'newStory', writingType:kind, pin: pin || chapter.currentPin, chapterIndex: mapState.activeChapterIndex }); latest.current = r.story; setStory(r.story); setChosen([]); setStudioReturn('characters'); setScreen(kind==='drama'?'drama-scenes':'characters'); setSaveStatus('Saved'); setStories(s => [r.story, ...s]);}); }catch(e){toast.error((e as Error).message);}finally{creatingStory.current=false;setCreatingPin(null);} }
+    }, kind:'story'|'drama'='story', topic?:AdventureTopicId, inspirationIdeas?:ChosenIdea[], chapterIndex=mapState.activeChapterIndex) { if(creatingStory.current||changingPage.current)return; creatingStory.current=true; setCreatingPin({...pin||chapter.currentPin||{x:50,y:50},kind}); try { await changePage(`Starting your ${kind}…`,async()=>{await flush(); const r = await api('/api/data', { action: 'newStory', writingType:kind, pin: pin || chapter.currentPin, chapterIndex, adventureTopic:topic, inspirationIdeas }); latest.current = r.story; setStory(r.story); setChosen([]); setStudioReturn('characters'); setScreen(kind==='drama'?'drama-scenes':'characters'); setSaveStatus('Saved'); setStories(s => [r.story, ...s]);}); }catch(e){toast.error((e as Error).message);}finally{creatingStory.current=false;setCreatingPin(null);} }
     function openStory(s: Story) { s={...s,characterIds:Array.isArray(s.characterIds)?s.characterIds:[]}; latest.current = s; setStory(s); setChosen(s.characterIds); setStudioReturn('characters'); setScreen((isDrama(s) ? (s.stage==='drama-finish'?'drama-finish':'drama-scenes') : (s.stage === 'characters' ? 'characters' : ['canvas', 'mountain', 'write', 'finish'].includes(s.stage) ? s.stage : 'write')) as Screen); }
+    async function finishExploration(kind:'story'|'drama',ideas:ChosenIdea[]) {
+        if(!exploreTopic||changingPage.current)return;
+        const draft=stories.filter(s=>s.status==='draft'&&s.canvas?.adventureTopic===exploreTopic&&writingType(s)===kind).sort((a,b)=>new Date(b.updatedAt).getTime()-new Date(a.updatedAt).getTime())[0];
+        if(!draft){await newStory(undefined,kind,exploreTopic,ideas);return;}
+        try {await changePage('Saving your ideas…',async()=>{
+            await flush();
+            let next=draft;
+            if(ideas.length){
+                if(kind==='story')next={...draft,canvas:addInspirationCards(draft.canvas,ideas)};
+                else {const additions=inspirationCards(exploreTopic,ideas).map(card=>card.details||'').filter(Boolean);const existing=(draft.canvas.inspiration||'').split('\n').filter(Boolean);next={...draft,canvas:{...draft.canvas,inspiration:[...new Set([...existing,...additions])].join('\n').slice(0,1000)}};}
+                await save(next);
+            }
+            openStory(next);
+        });}catch(error){toast.error((error as Error).message);}
+    }
     async function deleteDraft() {
         if(!discardDraft||discardBusy)return;
         const target=discardDraft;setDiscardBusy(true);
@@ -226,17 +293,30 @@ export default function Page() {
     } }
     async function savedCharacter(c: Character) { setCharacters(cs => [c, ...cs.filter(x => x.id !== c.id)]); setDetail(c); setScreen('detail'); setEditing(undefined); toast.success(`${c.name} is saved in your character deck.`); }
     const resume = stories.find(s => s.status === 'draft' && s.chapterIndex === mapState.activeChapterIndex);
+    async function renameDramaTitle(title: string) {
+        await changePage('Updating your drama title…',async()=>{
+            await flush();
+            const current=latest.current;
+            if(!current||!isDrama(current)||current.status==='published'||current.stage!=='drama-finish')
+                throw new Error('Open an unfinished drama to change its title.');
+            const {story:saved}=await api('/api/data',{action:'saveStory',story:{...current,title}});
+            latest.current=saved;
+            setStory(saved);
+            setStories(items=>[saved,...items.filter(item=>item.id!==saved.id)]);
+            setSaveStatus('Saved');
+        });
+    }
     async function publish() { if (!story||changingPage.current)
         return; setPublishing(true); try { await changePage('Saving your finished writing…',async()=>{
         await flush();
         const result=await api('/api/data',{action:'saveStory',story:{...latest.current,status:'published',stage:isDrama(story)?'drama-finish':'finish'}});
         const s=result.story as Story;
         latest.current=s;setStory(s);setStories(items=>[s,...items.filter(x=>x.id!==s.id)]);setSaveStatus('Saved');
-        if(result.mapState){mapRef.current=result.mapState;setMapState(result.mapState);}
+        if(result.mapState){const before=unlockedIndex(mapRef.current.adventureUnlocked),after=unlockedIndex(result.mapState.adventureUnlocked);setNewAdventureUnlock(after>before?after:null);mapRef.current=result.mapState;setMapState(result.mapState);}
+        if(adventureTopic(s.canvas?.adventureTopic))setAdventureComplete(s);
         setScreen('map');
         toast.success(`Your ${writingType(s)} is saved on your map.`);
         void requestGrowth(s.id);
-        void updateMapArt(s);
     });
     }
     catch (e) {
@@ -284,22 +364,63 @@ export default function Page() {
     async function logout() { try { await changePage('Saving and signing out…',async()=>{await flush(); const response=await fetch('/api/auth',{method:'DELETE'}); if(!response.ok)throw new Error('Could not sign out yet. Please try again.'); setUser(null); setStory(null); latest.current = null; setScreen('login'); setCharacters([]); setStories([]); setMapState(initialMap); mapRef.current = initialMap; setProfile({}); setSaveStatus('');}); }catch(error){toast.error((error as Error).message);} }
     const storyFlow = Boolean(story) && ['characters', 'canvas', 'mountain', 'write', 'finish','drama-scenes','drama-write','drama-finish'].includes(screen);
     const stages = story&&isDrama(story)?[['drama-scenes','Create My Drama'],['drama-finish','Review & Finish']]:[['characters', 'Characters'], ['canvas', 'Story Canvas'], ['write', 'Start writing'], ['finish', 'Finish']];
+    function openWritingMap() {
+        setLibraryChapter(Math.min(mapState.activeChapterIndex, mapState.chapters.length - 1));
+        void go('library-map');
+    }
+    function openBackpack(from: BackpackReturn) {
+        setBackpackReturn(from);
+        void go('knowledge-backpack');
+    }
+    function visitFromNavigation(id: VillageNavId) {
+        if (id === 'camp') {
+            if (isNavigationScreen(screen) && screen !== 'knowledge-backpack') openBackpack(screen);
+            return;
+        }
+        if (id === 'lab') prepareIdeaPlaygroundSound();
+        void go(navDestinations[id]);
+    }
     if (loading)
         return <main data-stage="login" className="initial-loading"><img src="/Cagentsit.webp" alt="Cagent"/><p>Opening your writing world…</p></main>;
     if (!user || screen === 'login')
-        return <main data-stage="login"><LoginPage onLogin={async (u) => { await refresh(); setScreen('farm'); }}/></main>;
-    const legacy = ['farm', 'settings', 'otherFarm', 'visits'].includes(screen);
-    const screenTitles: Partial<Record<Screen, string>> = { map: 'My Writing Map', characters: 'Start a New Story', studio: 'Create a New Character', detail: 'My Character Card', canvas: 'Story Canvas', mountain: 'Your Story Mountain', write: 'Time to Write Your Story', finish: 'My Finished Story', stories: 'My Writing Board', pack: 'Character Card Pack', visits: 'Visit a Friend’s Farm', teacher: 'Teacher’s Word Collection','drama-scenes':'Set the scene','drama-write':'Write your scene','drama-finish':'My Finished Drama' };
-    return <><main data-stage={screen} className={legacy ? 'legacy-stage' : 'lite-stage'} aria-busy={Boolean(pageTransition)} inert={Boolean(pageTransition)}>
+        return <main data-stage="login"><LoginPage onLogin={async (u) => { await refresh(); setScreen('home'); }}/></main>;
+    if (user.role === 'teacher') return <TeacherDashboard username={user.username} onLogout={() => void logout()}/>;
+    const legacy = inIdeaPlayground || ['home', 'library', 'shared-library', 'mailbox', 'farm', 'settings', 'otherFarm', 'visits'].includes(screen);
+    const backpackFromGame = screen === 'knowledge-backpack' && (backpackReturn === 'word-maze' || isArcadeGame(backpackReturn));
+    const navSection = !backpackFromGame && isNavigationScreen(screen) ? navigationSections[screen] : null;
+    const destinationNavigation = navSection && <VillageNavigation key={screen} active={navSection} onVisit={visitFromNavigation}/>;
+    const accountActions = <>
+      <span>{user.username}</span>
+      <button type="button" className="icon-button" onClick={logout} aria-label="Log out"><LogOut size={16}/></button>
+    </>;
+    const screenTitles: Partial<Record<Screen, string>> = { 'library-map': 'My Writing Map', map: 'Writing Adventure', explore: 'CWrite Inspiration House', characters: 'Start a New Story', studio: 'Create a New Character', detail: 'My Character Card', canvas: 'Story Canvas', mountain: 'Your Story Mountain', write: 'Time to Write Your Story', finish: 'My Finished Story', stories: 'My Writing Board', pack: 'Character Card Pack', visits: 'Visit a Friend’s Farm', teacher: 'Teacher’s Word Collection','drama-scenes':'Set the scene','drama-write':'Write your scene','drama-finish':'My Finished Drama' };
+    return <><main data-stage={screen} data-student-destinations={navSection || undefined} className={legacy ? 'legacy-stage' : 'lite-stage'} aria-busy={Boolean(pageTransition)} inert={Boolean(pageTransition)}>
+      {legacy && navSection && screen !== 'idea-playground' && <StorySiteHeader className="site-destination-header student-destination-header"
+        onHome={() => void go('home')} actions={accountActions}>
+        {destinationNavigation}
+      </StorySiteHeader>}
       <ProcessRecorder userId={user.id} context={{stage:screen,workId:story?.id,workType:story?writingType(story):'platform',sectionIndex:story?.activeSection,sceneId:story?.canvas.drama?.scenes[story.canvas.drama.activeScene]?.id,characterId:screen==='studio'?editing?.id:undefined}}/>
       {screen === 'farm' && user.username === 'Tony' && <ProcessControls/>}
- {legacy ? null : <div className="storybook-app"><div className="story-shell"><header className="story-header"><div className="header-left"><button className="header-brand" onClick={() => void go('farm')} aria-label="CWrite Lite home"><Logo white /></button>{screen!=='farm'&&<button type="button" className="header-back-button" aria-label="Back" title="Back" onClick={()=>void go(({map:'farm',characters:'map',studio:editing?'detail':studioReturn,detail:'characters',canvas:'characters',mountain:'canvas',write:'canvas',finish:'write','drama-scenes':'map','drama-write':'map','drama-finish':'drama-scenes',stories:'farm',teacher:'farm',pack:'characters'} as Partial<Record<Screen,Screen>>)[screen]||'farm')}><ArrowLeft size={18}/><span>Back</span></button>}<div className="header-title"><WoodTitle>{screenTitles[screen]}</WoodTitle><PageGuide key={`${user.id}-${screen}`} screen={screen} userId={user.id} firstVisit={screen==='canvas'&&!profile.guideSeen?.canvas} onSeen={()=>{setProfile((p:any)=>({...p,guideSeen:{...p.guideSeen,canvas:true}}));void api('/api/data',{action:'guideSeen',screen:'canvas'}).catch(()=>{});}}/></div></div><nav className="progress-nav" aria-label="Story progress">{storyFlow && stages.map(([id, label], i) => <span key={id}><button className={screen === id ? 'active' : ''} disabled={i > Math.max(0, stages.findIndex(([stageId]) => stageId === (story?.stage === 'mountain' ? 'write' : story?.stage === 'drama-write' ? 'drama-scenes' : story?.stage)))} onClick={() => void go(id as Screen)}>{screen === id && <span>✦</span>}{label}</button>{i < stages.length - 1 && <ChevronRight size={14}/>}</span>)}</nav><div className="header-user"><span>{user.username}</span><button className="icon-button" onClick={logout} aria-label="Log out"><LogOut size={16}/></button></div></header><div className="story-shell-body"><div className="story-content"><ScreenBoundary key={screen+"-"+story?.id}>
+ {legacy ? null : <div className="storybook-app"><div className="story-shell">
+  <StorySiteHeader className={navSection ? 'site-destination-header student-destination-header' : undefined}
+    onHome={() => void go('home')}
+    leading={<>
+      {screen!=='farm'&&<button type="button" className="header-back-button" aria-label="Back" title="Back" onClick={()=>void go(({'library-map':'library',map:'home',explore:'map',characters:'map',studio:editing?'detail':studioReturn,detail:'characters',canvas:'characters',mountain:'canvas',write:'canvas',finish:'write','drama-scenes':'map','drama-write':'map','drama-finish':'drama-scenes',stories:'farm',teacher:'farm',pack:'characters'} as Partial<Record<Screen,Screen>>)[screen]||'farm')}><ArrowLeft size={18}/><span>Back</span></button>}
+      <div className="header-title"><WoodTitle>{screenTitles[screen]}</WoodTitle><PageGuide key={`${user.id}-${screen}`} screen={screen} userId={user.id} firstVisit={screen==='canvas'&&!profile.guideSeen?.canvas} onSeen={()=>{setProfile((p:any)=>({...p,guideSeen:{...p.guideSeen,canvas:true}}));void api('/api/data',{action:'guideSeen',screen:'canvas'}).catch(()=>{});}}/></div>
+    </>}
+    actions={accountActions}>
+    {storyFlow && adventureTopic(story?.canvas.adventureTopic) && <span className="adventure-current-topic">{adventureTopic(story?.canvas.adventureTopic)?.name}</span>}
+    {navSection
+      ? destinationNavigation
+      : <nav className="progress-nav" aria-label="Story progress">{storyFlow && stages.map(([id, label], i) => <span key={id}><button className={screen === id ? 'active' : ''} disabled={i > Math.max(0, stages.findIndex(([stageId]) => stageId === (story?.stage === 'mountain' ? 'write' : story?.stage === 'drama-write' ? 'drama-scenes' : story?.stage)))} onClick={() => void go(id as Screen)}>{screen === id && <span>✦</span>}{label}</button>{i < stages.length - 1 && <ChevronRight size={14}/>}</span>)}</nav>}
+  </StorySiteHeader>
+  <div className="story-shell-body"><div className="story-content"><ScreenBoundary key={screen+"-"+story?.id}>
  {screen === 'characters' && <><WoodTitle>Who will be in your story?</WoodTitle><div className="character-deck-layout"><aside className="deck-pack-corner"><p>Open to see characters<br/>you created before.</p><IdeaPackButton onClick={() => { setPackChosen(chosen);setPack(true); void event('idea_pack_opened', {}); }}/></aside><div className="character-deck"><div className="deck-grid">{storyDeck.map(c => <div className="deck-item" key={c.id}><CharacterPackCard character={c} selected={chosen.includes(c.id)} onClick={() => toggle(c.id)} onDelete={characters.some(card=>card.id===c.id)?()=>setConfirmDelete(c):undefined}/><button className="card-detail-link" onClick={() => { setDetail(c); setScreen('detail'); }}>View card</button></div>)}<button className="new-character-card" onClick={() => { setStudioReturn('characters'); setEditing(undefined); setScreen('studio'); }}><Plus size={48}/><b>Create a New<br />Character</b></button>{!storyDeck.length && <div className="deck-empty"><span>✦</span><h2>Who joins this story?</h2><p>Open your pack or create a character.</p></div>}</div></div></div><div className="deck-bottom"><DeckCoach story={story} cast={deck.filter(c=>chosen.includes(c.id))}/><button className="purple-button" disabled={!chosen.length} onClick={startCanvas}>{chosen.length ? `Continue to Story Canvas (${chosen.length})` : 'Choose a character'}<ChevronRight size={18}/></button></div></>}
  {screen === 'studio' && <CharacterStudio initial={editing} onSaved={async c => { if(studioReturn!=='characters'&&latest.current&&isDrama(latest.current)){setCharacters(cs=>[c,...cs.filter(x=>x.id!==c.id)]);const s=latest.current;update({...s,characterIds:[...new Set([...s.characterIds,c.id])],characterSnapshots:[...s.characterSnapshots.filter(x=>x.id!==c.id),c]});await flush();setEditing(undefined);setScreen(studioReturn);toast.success(`${c.name} is ready for your drama.`);return;} await savedCharacter(c); if (!chosen.includes(c.id)) { const ids = [...chosen, c.id]; setChosen(ids); if (story && story.status !== 'published') update({ ...story, characterIds: ids, characterSnapshots: [...story.characterSnapshots.filter(x => ids.includes(x.id)), c] }); } }} onCancel={() => setScreen(studioReturn)}/>}
  {screen === 'detail' && detail && <><div className="character-detail"><div className="detail-portrait"><PortraitCard character={detail}/></div><section className="cream-panel character-facts"><header><h2>{detail.name}</h2>{characters.some(c=>c.id===detail.id)&&<div><button className="icon-button" aria-label="Edit character" onClick={() => { setEditing(detail); setScreen('studio'); }}><Pencil size={18}/></button><button className="icon-button" aria-label="Delete character" onClick={() => setConfirmDelete(detail)}><Trash2 size={18}/></button></div>}</header><dl>{[['Character type', detail.species], ['Age', detail.age], ['Appearance', detail.appearance], ['Traits', detail.traits], ['Background / Role', detail.background], ['Strength', detail.strength], ['Challenge', detail.challenge]].filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl><div className="character-story-list"><h3>Appeared in {stories.filter(s => s.characterIds.includes(detail.id)).length === 1 ? '1 piece of writing' : `${stories.filter(s => s.characterIds.includes(detail.id)).length} pieces of writing`}</h3>{stories.filter(s => s.characterIds.includes(detail.id)).map(s => <button onClick={() => openStory(s)} key={s.id}><BookOpen size={18}/>{s.title}<ChevronRight size={16}/></button>)}{!stories.some(s => s.characterIds.includes(detail.id)) && <p>A new adventure is waiting.</p>}</div><button className="purple-button" onClick={() => { if (!chosen.includes(detail.id))
             toggle(detail.id); setScreen('characters'); }}><Plus size={16}/>Use in my story</button></section></div></>}
  {['drama-scenes','drama-write'].includes(screen) && story && isDrama(story) && <DramaEditor key={story.id} story={story} characters={characters} onDeleteCharacter={setConfirmDelete} onChange={update} onCreateCharacter={()=>{setStudioReturn('drama-scenes');setEditing(undefined);setScreen('studio');}} onBack={()=>go('map')} onContinue={()=>toStage('drama-finish',true)}/> }
- {screen === 'drama-finish' && story && isDrama(story) && <DramaFinish story={story} onBack={()=>toStage('drama-scenes')} onPublish={publish} publishing={publishing}/> }
+ {screen === 'drama-finish' && story && isDrama(story) && <DramaFinish story={story} onBack={()=>toStage('drama-scenes')} onPublish={publish} onRename={renameDramaTitle} publishing={publishing}/> }
  {screen === 'canvas' && story && <StoryCanvasPage story={story} characters={characters} onChange={update} onContinue={() => void toStage('write')} onEvent={event}/>}
  {screen === 'mountain' && story && <Mountain story={story} onContinue={() => void toStage('write')}/>}
  {screen === 'write' && story && <WritingPage onBeforeCheck={flush} key={story.id} story={story} onChange={update} onCanvas={() => void toStage('canvas')} onFinish={() => void toStage('finish')} onEvent={event}/>}
@@ -314,10 +435,88 @@ export default function Page() {
         catch (e) {
             toast.error((e as Error).message);
         } }}>Save word collection</button><a className="outline-button" href="/api/research" download="cwrite-research.json"><Download size={17}/>Export research records</a></section></>}
- {screen === 'map' && <><JourneyMap illustrating={mapBusy} creatingPin={creatingPin} type="story" mapImageUrl={chapter.mapImageUrl} mapFlags={chapter.mapFlags} pin={resume?.pin || chapter.currentPin} onPinChange={pin => { mapRef.current = { ...mapRef.current, chapters: mapRef.current.chapters.map((c, i) => i === mapRef.current.activeChapterIndex ? { ...c, currentPin: pin } : c) }; void saveMap(mapRef.current); }} chapterIndex={mapState.activeChapterIndex} onPrevChapter={() => void saveMap({ ...mapState, activeChapterIndex: Math.max(0, mapState.activeChapterIndex - 1) })} onNextChapter={() => { const index = mapState.activeChapterIndex + 1; void saveMap({ ...mapState, activeChapterIndex: index, chapters: mapState.chapters[index] ? mapState.chapters : [...mapState.chapters, blankChapter(index)] }); }} canMoveToNextChapter={chapter.mapFlags.length >= 2} storyState={{}} bookReviewState={{}} letterState={{}} onStartJourney={(kind,pin) => void newStory(pin,kind==='drama'?'drama':'story')} drafts={stories.filter(s=>s.status==='draft'&&s.chapterIndex===mapState.activeChapterIndex).map(s=>({id:s.id,title:s.title,pin:s.pin,workType:writingType(s)}))} onResumeDraft={id=>{const s=stories.find(s=>s.id===id);if(s)openStory(s);}} onDeleteDraft={id=>setDiscardDraft(stories.find(s=>s.id===id&&s.status==='draft')||null)} resumeJourney={Boolean(resume)} onContinue={() => resume && openStory(resume)} onNavigate={() => void newStory()} onGoProfile={() => void go('farm')} onEditStory={id => { const s = stories.find(s => s.id === id); if (s) openStory({ ...s, stage: isDrama(s)?'drama-scenes':'write' }); }}/>{!mapBusy && chapter.mapFlags.length > 0 && <button className="map-refresh-button" onClick={() => void refreshChapterArt()}>✦ Refresh map illustration</button>}</>}
+ {screen === 'library-map' && <JourneyMap mapImageUrl={libraryMapChapter.mapImageUrl} mapFlags={libraryMapChapter.mapFlags} chapterIndex={libraryChapter} onPrevChapter={()=>setLibraryChapter(i=>Math.max(0,i-1))} onNextChapter={()=>setLibraryChapter(i=>Math.min(mapState.chapters.length-1,i+1))} canMoveToNextChapter={libraryChapter < mapState.chapters.length-1} storyState={{}} bookReviewState={{}} letterState={{}} onNavigate={()=>void go('map')} onGoProfile={()=>void go('library')} onGoProfileLabel="My Library" onEditStory={id=>{const work=stories.find(s=>s.id===id);if(work)openStory(work)}} drafts={stories.filter(s=>s.status==='draft' && s.chapterIndex===libraryChapter).map(s=>({id:s.id,title:s.title,pin:s.pin,workType:writingType(s)}))} onResumeDraft={id=>{const work=stories.find(s=>s.id===id);if(work)openStory(work)}} onStartJourney={(kind,pin)=>void newStory(pin,kind==='drama'?'drama':'story',undefined,undefined,libraryChapter)}/>}
+ {screen === 'map' && <AdventureMap unlocked={unlockedIndex(mapState.adventureUnlocked)} newlyUnlocked={newAdventureUnlock} completed={adventureComplete} stories={stories} onContinue={()=>{setAdventureComplete(null);setNewAdventureUnlock(null);}} onExplore={topic=>{setExploreTopic(topic);setScreen('explore');}} onResumeDraft={openStory} onStartWriting={(topic,kind)=>void newStory(undefined,kind,topic)} onFarm={()=>void go('home')}/>}
+ {screen === 'explore' && exploreTopic && <InspirationPlatformer topic={exploreTopic} topicName={adventureTopic(exploreTopic)?.name || ''} draftKinds={(['story','drama'] as const).filter(kind=>stories.some(s=>s.status==='draft'&&s.canvas?.adventureTopic===exploreTopic&&writingType(s)===kind))} onCancel={()=>void go('map')} onFinish={(kind,ideas)=>void finishExploration(kind,ideas)}/>}
  </ScreenBoundary></div></div><div className="shell-save-status" role="status">{storyFlow && saveStatus}<button onClick={() => latest.current && void save(latest.current)} hidden={!saveStatus.startsWith('Not saved')}>Retry</button></div></div></div>}
+ {screen === 'home' && <StudentHome
+   username={user.username}
+   onGarden={() => void go('farm')}
+   onWriting={() => void go('map')}
+   onLibrary={() => void go('library')}
+   onMailbox={() => void go('mailbox')}
+   onPlayground={() => void go('idea-playground')}
+   onBackpack={() => openBackpack('home')}
+   onLogout={() => void logout()}
+ />}
+ {screen === 'idea-playground' && <ScreenBoundary>
+   <IdeaPlayground
+     navigation={destinationNavigation}
+     onBack={() => void go('home')}
+     onPhrase={() => void go('phrase-adventure')}
+     onMaze={() => void go('word-maze')}
+     onArcade={game => void go(game)}
+     onBackpack={() => openBackpack('idea-playground')}
+   />
+ </ScreenBoundary>}
+ {screen === 'phrase-adventure' && <ScreenBoundary>
+   <InspirationPlatformer arcade topic="ocean" onCancel={() => void go('idea-playground')}
+     onArcadeCollect={id => void ideaBackpack.collect(id)}/>
+ </ScreenBoundary>}
+ {arcadeGame && <div hidden={screen !== arcadeGame}>
+   <ScreenBoundary>
+     <ArcadePlayground key={arcadeGame}
+       game={arcadeGame}
+       paused={screen !== arcadeGame || Boolean(pageTransition)}
+       playerId={user.id}
+       unlockedLevel={ideaBackpack.arcadeUnlockedLevels[arcadeGame]}
+       progressLoading={ideaBackpack.loading}
+       progressFailed={ideaBackpack.loadFailed}
+       onRetryProgress={ideaBackpack.retry}
+       onCollect={id => void ideaBackpack.collect(id)}
+       onCompleteLevel={ideaBackpack.completeArcadeLevel}
+       onBack={() => void go('idea-playground')}
+       onBackpack={() => openBackpack(arcadeGame)}
+     />
+   </ScreenBoundary>
+ </div>}
+ {(screen === 'word-maze' || (screen === 'knowledge-backpack' && backpackReturn === 'word-maze')) && <div hidden={screen !== 'word-maze'}>
+   <ScreenBoundary>
+     <WordMaze
+       paused={screen !== 'word-maze'}
+       progressLoading={ideaBackpack.loading}
+       progressFailed={ideaBackpack.loadFailed}
+       onRetryProgress={ideaBackpack.retry}
+       playerId={user.id}
+       unlockedLevel={ideaBackpack.unlockedLevel}
+       onCompleteLevel={ideaBackpack.completeLevel}
+       onCollect={id => void ideaBackpack.collect(id)}
+       onBack={() => void go('idea-playground')}
+       onBackpack={() => openBackpack('word-maze')}
+     />
+   </ScreenBoundary>
+ </div>}
+ {screen === 'knowledge-backpack' && <ScreenBoundary>
+   {ideaBackpack.loading
+     ? <div className="idea-backpack-status" role="status">
+       <button type="button" onClick={() => void go(backpackReturn)}><ArrowLeft size={16} aria-hidden="true" /> Back</button>
+       <span>Opening My Backpack…</span>
+     </div>
+     : <KnowledgeBackpack
+       collectedIds={ideaBackpack.collectedIds}
+       onBack={() => void go(backpackReturn)}
+       onPlay={() => void go('idea-playground')}
+       onCopyError={() => toast.error('Could not copy this card. You can select the text instead.')}
+     />}
+ </ScreenBoundary>}
+ {screen === 'knowledge-backpack' && (ideaBackpack.loadFailed || ideaBackpack.saveFailed) && <div className="idea-backpack-status" role="status">
+   <span>{ideaBackpack.saveFailed ? 'Some cards are waiting to be saved.' : 'My Backpack could not load.'}</span>
+   <button type="button" onClick={ideaBackpack.retry}>Retry</button>
+ </div>}
+ {screen === 'library' && <MyLibrary stories={stories} mapState={mapState} onHome={()=>void go('home')} onLogout={()=>void logout()} onLumina={()=>void go('shared-library')} onWritingMap={openWritingMap} onOpenStory={openStory}/>}
+ {screen === 'shared-library' && <SharedLibrary onBack={()=>void go('library')}/>}
  {screen === 'visits' && <NavigationPage currentUsername={user.username} onBack={() => void go('farm')} onSelectFarm={name => { setOther(name); setScreen('otherFarm'); }}/>}
- {screen === 'farm' && <UserProfilePage userId={user.username} userRole={user.role} currentUsername={user.username} currentUserRole={user.role} avatarUrl={profile.avatarUrl} avatarEmoji={profile.avatarEmoji} trees={profile.trees || Array.from({ length: 12 }, (_, i) => ({ id: i + 1, stage: 2 }))} treeGrowthDetails={profile.treeGrowthDetails || {}} recentGrowthTreeIds={growthTrees} onGrowthAnimationComplete={finishGrowthAnimation} onEditStory={id => { const s = stories.find(s => s.id === id); if (s) openStory({ ...s, stage: isDrama(s)?'drama-scenes':'write' }); }} onBack={() => void go('map')} onOpenSettings={() => setScreen('settings')} onVisitOthersFarm={() => setScreen('visits')}/>}
+ {(screen === 'farm' || screen === 'mailbox') && <UserProfilePage key={screen} initialView={screen === 'mailbox' ? 'writings' : 'farm'} onHome={() => void go('home')} userId={user.username} userRole={user.role} currentUsername={user.username} currentUserRole={user.role} avatarUrl={profile.avatarUrl} avatarEmoji={profile.avatarEmoji} trees={profile.trees || Array.from({ length: 12 }, (_, i) => ({ id: i + 1, stage: 2 }))} treeGrowthDetails={profile.treeGrowthDetails || {}} recentGrowthTreeIds={growthTrees} onGrowthAnimationComplete={finishGrowthAnimation} onEditStory={id => { const s = stories.find(s => s.id === id); if (s) openStory(s.status==='draft'?s:{ ...s, stage: isDrama(s)?'drama-scenes':'write' }); }} onBack={() => void go('map')} onOpenSettings={() => setScreen('settings')} onVisitOthersFarm={() => setScreen('visits')}/>}
  {screen === 'otherFarm' && <><button type="button" className="header-back-button other-farm-back" aria-label="Back" onClick={() => setScreen('visits')}><ArrowLeft size={18}/><span>Back</span></button><UserProfilePage key={other} userId={other} userRole="student" currentUsername={user.username} currentUserRole={user.role} onBack={() => setScreen('visits')} onOpenSettings={() => { }} isOtherFarm/></>}
  {screen === 'settings' && <UserSettingsPage userId={user.username} onBack={() => void go('farm')} onProfileUpdated={() => void refresh()}/>}
 

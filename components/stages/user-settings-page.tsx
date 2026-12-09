@@ -1,5 +1,8 @@
 "use client"
 
+import RecoveryEmailSettings from "@/components/auth/recovery-email-settings"
+import ChangePassword from "@/components/auth/change-password"
+
 import { useState, useEffect } from "react"
 import { Button } from "@/components/ui/button"
 import { BackButton } from "@/components/ui/back-button"
@@ -259,6 +262,8 @@ export default function UserSettingsPage({
               {saving ? "Saving..." : "Save profile"}
             </Button>
           </div>
+          <RecoveryEmailSettings />
+          <ChangePassword />
         </div>
       </div>
     </div>

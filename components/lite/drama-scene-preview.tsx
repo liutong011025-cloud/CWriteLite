@@ -4,8 +4,9 @@ import type {Character,DramaActor,DramaScene} from '@/lib/types';
 import {actorImage} from '@/lib/sprite';
 import {placeDramaBubble,dramaBubbleSize,type Rect} from '@/lib/drama-bubble-layout';
 import DramaConnector from './drama-connector';
+import { adventureTopic } from '@/lib/adventure-topics';
 
-export default function DramaScenePreview({scene,characters,activeLineId,backgroundOnly=false,hideWords=false}:{scene:DramaScene;characters:Character[];activeLineId?:string;backgroundOnly?:boolean;hideWords?:boolean}) {
+export default function DramaScenePreview({scene,characters,activeLineId,backgroundOnly=false,hideWords=false,topicId}:{scene:DramaScene;characters:Character[];activeLineId?:string;backgroundOnly?:boolean;hideWords?:boolean;topicId?:string}) {
     const stage=useRef<HTMLDivElement>(null),actors=useRef(new Map<string,HTMLDivElement>()),bubbles=useRef(new Map<string,HTMLDivElement>());
     const [size,setSize]=useState({width:600,height:410}),[version,setVersion]=useState(0);
     useLayoutEffect(()=>{
@@ -17,7 +18,7 @@ export default function DramaScenePreview({scene,characters,activeLineId,backgro
     const rects=scene.actors.map(actorRect),occupied:Rect[]=[];
     void version;
     return <div ref={stage} className="drama-scene-preview" aria-label={'Complete stage: '+scene.name}>
-        {scene.backgroundImageUrl&&<img className="drama-complete-background" src={scene.backgroundImageUrl} alt={scene.backgroundPrompt}/>}
+        {scene.backgroundImageUrl&&<img className="drama-complete-background" src={scene.backgroundImageUrl} alt={scene.backgroundPrompt} style={scene.backgroundImageUrl==='/adventure/world.webp' && adventureTopic(topicId)?{objectFit:'cover',transform:'scale(2.5)',transformOrigin:`${adventureTopic(topicId)!.viewX}% ${adventureTopic(topicId)!.viewY}%`}:undefined}/>}
         {!backgroundOnly&&scene.actors.map(a=>{const c=characters.find(c=>c.id===a.characterId);return c?<div ref={n=>{if(n)actors.current.set(a.characterId,n);else actors.current.delete(a.characterId);}} key={a.characterId} className={'drama-preview-actor '+(activeLineId&&scene.lines.find(l=>l.id===activeLineId)?.characterId===a.characterId?'is-speaking':'')} style={{left:a.x+'%',top:a.y+'%',width:26*a.scale+'%'}}><img src={actorImage(c)} alt={c.name} style={{transform:a.flipped?'scaleX(-1)':undefined}}/><b>{c.name}</b></div>:null;})}
         {!backgroundOnly&&!hideWords&&scene.actors.map(a=>{const c=characters.find(c=>c.id===a.characterId),line=scene.lines.find(l=>l.characterId===a.characterId&&l.text.trim());if(!c||!line||activeLineId&&activeLineId!==line.id)return null;
             const sizing=dramaBubbleSize(actorRect(a),size),p=placeDramaBubble(actorRect(a),{width:sizing.width,height:bubbles.current.get(a.characterId)?.offsetHeight||100},size,rects,occupied);occupied.push(p);

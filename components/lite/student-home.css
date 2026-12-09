@@ -1,0 +1,134 @@
+body:has(.student-home) { min-width: 0; }
+body:has(.student-home) > .local-preview-banner { display: none; }
+
+.student-home {
+  --home-text: #473426;
+  --home-gold: #a77343;
+  --home-paper: #fff8e7;
+  width: 100%;
+  min-height: 100dvh;
+  color: var(--home-text);
+  background: #f7efd9;
+  font-family: Nunito, "Trebuchet MS", Arial, sans-serif;
+}
+
+.student-home-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: inherit;
+  font-family: Nunito, "Trebuchet MS", sans-serif;
+}
+
+.student-home-tools .village-tool-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 40px;
+  height: 40px;
+  padding: 0 10px;
+  border: 1px solid #fff0cf59;
+  border-radius: 8px;
+  background: #fff1d01a;
+  color: inherit;
+}
+
+.student-home button:focus-visible, .student-home a:focus-visible {
+  outline: 3px solid #4b4730;
+  outline-offset: 3px;
+}
+
+.student-home-menu-anchor { position: relative; }
+
+.student-home-menu {
+  position: absolute;
+  top: calc(100% + 7px);
+  right: 0;
+  border: 1px solid #b59767;
+  border-radius: 12px;
+  padding: 4px;
+  background: #fff8e7;
+  color: #493722;
+  box-shadow: 0 4px 12px #523b2938;
+  white-space: nowrap;
+}
+
+.student-home-menu :is(button, a) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 13px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.student-home-tools .village-tool-button:hover { background: #fff1d038; }
+.student-home-menu :is(button, a):hover { background: #ffedc8; }
+.student-home-language button { justify-content: space-between; min-width: 114px; }
+.student-home-language button[aria-pressed="true"] { background: #e3ecd5; color: #314b2d; }
+.student-home-username {
+  max-width: 130px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+@media (max-width: 650px) {
+  .student-home-username { display: none; }
+}
+
+
+.idea-backpack-status {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 16px;
+  color: #513724;
+  background: #fff1cf;
+  font-weight: 700;
+}
+
+.idea-backpack-status button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid #956947;
+  border-radius: 8px;
+  background: #fffaf0;
+}
+
+@media (max-width: 760px) {
+  main:is([data-stage="home"], [data-stage="word-maze"]) ~ .site-footer { height: auto; }
+  main:is([data-stage="home"], [data-stage="word-maze"]) ~ .site-footer .footer-content {
+    position: relative;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px 12px;
+    padding: 12px 16px;
+  }
+  main:is([data-stage="home"], [data-stage="word-maze"]) ~ .site-footer .footer-credit {
+    order: 1;
+    flex: 0 0 100%;
+    margin: 0;
+    text-align: left;
+  }
+  main:is([data-stage="home"], [data-stage="word-maze"]) ~ .site-footer .footer-notice p { max-width: calc(100vw - 36px); }
+}
+
+@media (max-width: 480px) {
+  .student-home-tools { gap: 4px; }
+  .student-home-tools .village-tool-button { min-width: 35px; height: 35px; padding: 0 6px; }
+}
+@media (max-width: 365px) {
+  .student-home-tools .village-tool-button { min-width: 32px; height: 33px; padding: 0 5px; }
+  .village-account-toggle svg:last-child { display: none; }
+}

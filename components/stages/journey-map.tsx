@@ -40,11 +40,12 @@ interface JourneyMapProps {
   onNavigate: (stage: string) => void
   onBack?: () => void
   onGoProfile?: () => void
+  onGoProfileLabel?: string
   onFlagUpdate?: (id: string, updates: { title?: string; content?: string }) => void
   onEditStory?: (id: string) => void
 }
 
-export default function JourneyMap({ illustrating, creatingPin, mapImageUrl, mapFlags = [], pin, onPinChange, chapterIndex = 0, onPrevChapter, onNextChapter, canMoveToNextChapter, onStartJourney, resumeJourney = false, onContinue, onNavigate, onGoProfile, onEditStory, drafts, onResumeDraft, onDeleteDraft }: JourneyMapProps) {
+export default function JourneyMap({ illustrating, creatingPin, mapImageUrl, mapFlags = [], pin, onPinChange, chapterIndex = 0, onPrevChapter, onNextChapter, canMoveToNextChapter, onStartJourney, resumeJourney = false, onContinue, onNavigate, onGoProfile, onGoProfileLabel = 'My Farm', onEditStory, drafts, onResumeDraft, onDeleteDraft }: JourneyMapProps) {
   const surface = useRef<HTMLDivElement>(null)
   const artwork = useRef<HTMLImageElement>(null)
   const [placing, setPlacing] = useState<'story'|'drama'|null>(null)
@@ -87,7 +88,7 @@ export default function JourneyMap({ illustrating, creatingPin, mapImageUrl, map
         onDrop={e => { e.preventDefault(); const kind=e.dataTransfer.getData('text/plain'); if(kind==='story'||kind==='drama')place(e.clientX,e.clientY,kind); }}
         onClick={e => { if (placing) place(e.clientX, e.clientY,placing) }}>
         <img ref={artwork} src={imageUrl} alt="Journey Map" onLoad={syncFrame} draggable={false} className="map-artwork" />
-        <button className="map-farm-link" onClick={e => { e.stopPropagation(); onGoProfile?.() }} aria-label="Go to My Farm"><img src="/myfarm.webp" alt=""/><span>My Farm</span></button>
+        <button className="map-farm-link" onClick={e => { e.stopPropagation(); onGoProfile?.() }} aria-label={`Go to ${onGoProfileLabel}`}><img src="/myfarm.webp" alt=""/><span>{onGoProfileLabel}</span></button>
         <span className="chapter-label map-chapter-label">Chapter {chapterIndex + 1}</span>
         <RoofDock contained layout={{ ...DEFAULT_ROOF_LAYOUT, roofWidth: 204, roofRight: 24, roofBottom: 145 }} showCoach={!resumeJourney && !mapFlags.length} onDragPinStart={id=>setPlacing(id==='drama'?'drama':'story')} onDragPinEnd={() => setPlacing(null)} onSelectPin={id=>!creatingPin&&setPlacing(id==='drama'?'drama':'story')}/>
         {visibleFlags.map(f=>{const art=illustrations.find(item=>item.id==='art-'+f.id)!;return <div key={`art-${f.id}`} className="map-work-illustration" style={{...position(f.x,f.y),width:art.width,height:art.height}}><MapIllustration flag={f}/></div>;})}

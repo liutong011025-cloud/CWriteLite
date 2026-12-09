@@ -17,6 +17,10 @@ import {hostedPicture} from '@/lib/sprite';
 import {removeBackground} from '@/lib/fal-images';
 import {claimAsset,finishAsset,failAsset} from '@/lib/asset-generation';
 import {localPreviewEnabled} from '@/lib/local-preview';
+import { advanceAdventure, adventureTopic, canOpenTopic, unlockedIndex } from '@/lib/adventure-topics';
+import { inspirationCards } from '@/lib/inspiration-cards';
+import { comicSourceHash, dramaComicSource } from '@/lib/drama-comic-source';
+import { comicAssetId } from '@/lib/drama-comic-store';
 const json = (value: unknown) => value as Prisma.InputJsonValue;
 type Context = {
     params: Promise<{
@@ -49,13 +53,17 @@ export async function GET(request: Request, context: Context) {
     if (resource === 'user-works') {
         const name = url.searchParams.get('user_id') || user.username;
         const u = await prisma.user.findUnique({ where: { username: name } });
-        const stories = u ? await prisma.story.findMany({ where: { userId: u.id, status:'published' }, orderBy: { updatedAt: 'desc' } }) : [];
-        return NextResponse.json({ stories: stories.map(s => ({ ...s, workType:writingType(s as unknown as Story), character: { name: s.title }, timestamp: s.updatedAt, interactionId: s.id })), reviews: [], letters: [] });
+        const ownBoard=url.searchParams.get('view')==='board'&&user.username===name;
+        const stories = u ? await prisma.story.findMany({ where: { userId: u.id, ...(ownBoard?{}:{status:'published'}) }, orderBy: { updatedAt: 'desc' },select:{id:true,title:true,status:true,content:true,updatedAt:true,canvas:true} }) : [];
+        return NextResponse.json({ stories: stories.map(({canvas,...s})=>({ ...s, workType:writingType({canvas:canvas as Story['canvas']}), character: { name: s.title }, timestamp: s.updatedAt, interactionId: s.id })), reviews: [], letters: [] }, {headers:{'Cache-Control':'private, no-store'}});
     }
     if (resource === 'reviews') {
         const name = url.searchParams.get('user_id') || user.username;
+        if(name!==user.username)return NextResponse.json({error:'Feedback is private.'},{status:403});
+        const options={headers:{'Cache-Control':'private, no-store'}};
+        if(url.searchParams.has('count'))return NextResponse.json({unreadCount:await prisma.workReview.count({where:{authorUsername:name,readAt:null}})},options);
         const reviews = await prisma.workReview.findMany({ where: { authorUsername: name }, orderBy: { createdAt: 'desc' } });
-        return NextResponse.json({ reviews: reviews.map(r => ({ ...r, createdAt: r.createdAt.getTime(), readAt: r.readAt?.getTime() || null })), unreadCount: reviews.filter(r => !r.readAt).length });
+        return NextResponse.json({ reviews: reviews.map(r => ({ ...r, createdAt: r.createdAt.getTime(), readAt: r.readAt?.getTime() || null })), unreadCount: reviews.filter(r => !r.readAt).length },options);
     }
     if (resource === 'users') {
         const users = await prisma.user.findMany({ select: { username: true, profile: true }, where: { id: { not: user.id } } });
@@ -152,8 +160,23 @@ export async function POST(request: Request, context: Context) {
             }
             if (b.action === 'newStory') {
                 const drama = b.writingType === 'drama';
+                const topic = adventureTopic(b.adventureTopic);
+                if (b.adventureTopic && !topic) return NextResponse.json({ error: 'This topic is not available.' }, { status: 400 });
+                if (topic) {
+                    const owner = await prisma.user.findUniqueOrThrow({where:{id:user.id},select:{mapState:true}});
+                    if (!canOpenTopic(topic.id, (owner.mapState as any)?.adventureUnlocked)) return NextResponse.json({error:'Finish the earlier topic first.'},{status:403});
+                }
                 const pin = b.pin && Number.isFinite(b.pin.x) && Number.isFinite(b.pin.y) ? {x:Math.max(0,Math.min(100,b.pin.x)),y:Math.max(0,Math.min(100,b.pin.y))} : null;
-                const story = await prisma.story.create({ data: { userId: user.id, characterIds:[], title:drama?'Untitled drama':'Untitled adventure', stage:drama?'drama-scenes':'characters', canvas:json(drama?{nodes:[],edges:[],writingType:'drama',drama:{mode:'tableau',scenes:[blankDramaScene(crypto.randomUUID())],activeScene:0}}:{nodes:[],edges:[],writingType:'story'}), pin: pin ? json(pin) : undefined, chapterIndex: Math.max(0, Number(b.chapterIndex) || 0) } });
+                const scene = blankDramaScene(crypto.randomUUID());
+                if (topic) { scene.backgroundImageUrl=topic.background; scene.backgroundPrompt=topic.name; }
+                const settings = topic ? [{id:crypto.randomUUID(),type:'setting',label:topic.name,imageUrl:topic.background,x:40,y:40}] : [];
+                const idea = topic?.id === 'ocean' && typeof b.inspiration?.label === 'string' && ['object','setting','goal'].includes(b.inspiration?.type) ? b.inspiration.label.trim().slice(0,300) : '';
+                const ideaNode = idea ? [{id:crypto.randomUUID(),type:b.inspiration.type,label:idea,x:280,y:145}] : [];
+                const selected = inspirationCards(topic?.id,b.inspirationIdeas);
+                const selectedText = selected.map(card=>card.details).filter(Boolean).join('\n');
+                const pictureCards = selected.map(({details,...card})=>card);
+                const canvas = drama ? {nodes:[],edges:[],writingType:'drama',...(topic?{adventureTopic:topic.id}:{}),...((selectedText||idea)?{inspiration:selectedText||idea}:{}),drama:{mode:'tableau',scenes:[scene],activeScene:0}} : {nodes:[...settings,...ideaNode,...pictureCards],edges:[],writingType:'story',...(topic?{adventureTopic:topic.id}:{})};
+                const story = await prisma.story.create({ data: { userId: user.id, characterIds:[], title:drama?'Untitled drama':'Untitled adventure', stage:drama?'drama-scenes':'characters', canvas:json(canvas), pin: pin ? json(pin) : undefined, chapterIndex: Math.max(0, Number(b.chapterIndex) || 0) } });
                 return NextResponse.json({ story });
             }
             if (b.action === 'saveStory') {
@@ -168,7 +191,9 @@ export async function POST(request: Request, context: Context) {
                     id: string;
                 }[]);
                 const characterSnapshots = ids.map((id: string) => snapshots.find(c => c.id === id) || owned.find(c => c.id === id)).filter(Boolean);
-                const canvas = drama ? {...(old.canvas as object),writingType:'drama',drama:normalizeDrama(d.canvas?.drama,characterSnapshots)} : {...(d.canvas || old.canvas),writingType:'story',drama:undefined};
+                const canvas = drama ? {...(old.canvas as object),...(typeof d.canvas?.inspiration === 'string'?{inspiration:d.canvas.inspiration.slice(0,1000)}:{}),writingType:'drama',drama:normalizeDrama(d.canvas?.drama,characterSnapshots)} : {...(d.canvas || old.canvas),writingType:'story',drama:undefined};
+                const originalTopic=adventureTopic((old.canvas as any)?.adventureTopic);
+                if(originalTopic) canvas.adventureTopic=originalTopic.id; else delete canvas.adventureTopic;
                 // Prisma JSON cannot contain undefined; strip the incompatible branch.
                 if(!drama) delete canvas.drama;
                 const sections = drama ? dramaSections(canvas,characterSnapshots) : Array.from({ length: 5 }, (_, i) => String(d.sections?.[i] || '').slice(0, 30000));
@@ -191,7 +216,18 @@ export async function POST(request: Request, context: Context) {
                     const story=await saveDraft(user.id,old.id,data);
                     return story?NextResponse.json({story}):NextResponse.json({error:'Story not found.'},{status:404});
                 }
+                const comicHash = drama ? comicSourceHash(dramaComicSource(candidate)) : null;
                 const result = await prisma.$transaction(async (tx) => {
+                    if (comicHash) {
+                        const archived = await tx.$executeRaw`
+                            INSERT INTO "AssetGeneration" ("id","status","imageUrl","updatedAt")
+                            SELECT ${comicAssetId(old.id,'published')},"status","imageUrl",CURRENT_TIMESTAMP
+                            FROM "AssetGeneration" WHERE "id"=${comicAssetId(old.id,'preview')} AND "status"=${comicHash}
+                            ON CONFLICT ("id") DO UPDATE SET
+                            "status"=EXCLUDED."status","imageUrl"=EXCLUDED."imageUrl","updatedAt"=EXCLUDED."updatedAt"`;
+                        if (!archived) return {error:'Preview the latest comic before saving it.', status:409};
+                        await tx.assetGeneration.deleteMany({where:{id:comicAssetId(old.id,'preview'),status:comicHash}});
+                    }
                     if (JSON.stringify(old.sections) !== JSON.stringify(sections))
                         await tx.revision.create({ data: { storyId: old.id, sections: json(sections) } });
                     const story=await tx.story.update({ where: { id: old.id }, data });
@@ -210,11 +246,12 @@ export async function POST(request: Request, context: Context) {
                     const localPreview=process.env.NODE_ENV==='development'&&process.env.CWRITE_LOCAL_MOCK_IMAGES==='true';
                     const flag={id:story.id,x:pin.x,y:pin.y,title:story.title,content:story.content,workType:drama?'drama':'story',...(previous?.previewArt?{previewArt:previous.previewArt}:{}),...(localPreview?{previewArt:{imageUrl:characterSnapshots[0]?.imageUrl||'',storyId:story.id,anchor:'bottom-center'}}:{})};
                     chapters[story.chapterIndex]={...chapter,currentPin:null,mapFlags:[...(chapter.mapFlags||[]).filter((f:any)=>f.id!==story.id),flag]};
-                    const mapState={...state,chapters,activeChapterIndex:story.chapterIndex};
+                    const adventureUnlocked=advanceAdventure(state?.adventureUnlocked,originalTopic?.id);
+                    const mapState={...state,chapters,activeChapterIndex:story.chapterIndex,adventureUnlocked};
                     await tx.user.update({where:{id:user.id},data:{mapState:json(mapState)}});
                     return {story:placed,mapState};
                 });
-                return NextResponse.json(result);
+                return NextResponse.json(result,'error' in result ? {status:result.status} : undefined);
             }
             if (b.action === 'deleteStory') {
                 const result=await prisma.$transaction(async tx=>{
@@ -229,6 +266,7 @@ export async function POST(request: Request, context: Context) {
                     const others=await tx.story.findMany({where:{userId:user.id,chapterIndex:work.chapterIndex,id:{not:id}},select:{pin:true}});
                     const mapState=mapWithoutDraft(owner.mapState,work,others.map(item=>item.pin));
                     await tx.researchEvent.deleteMany({where:{userId:user.id,storyId:id}});
+                    if(isDrama(work as unknown as Story)) await tx.assetGeneration.deleteMany({where:{id:{in:[comicAssetId(id,'preview'),comicAssetId(id,'published')]}}});
                     await tx.story.delete({where:{id}});
                     await tx.user.update({where:{id:user.id},data:{mapState:json(mapState)}});
                     return {success:true,mapState};
@@ -245,7 +283,7 @@ export async function POST(request: Request, context: Context) {
                         const saved=current.chapters?.[i],next=incoming?.chapters?.[i];
                         return {...saved,...next,mapFlags:saved?.mapFlags||[]};
                     });
-                    const state={...current,...incoming,chapters};
+                    const state={...current,...incoming,chapters,adventureUnlocked:unlockedIndex(current.adventureUnlocked),adventureRatings:current.adventureRatings||{}};
                     await tx.user.update({where:{id:user.id},data:{mapState:json(state)}});
                     return state;
                 });
@@ -285,7 +323,7 @@ export async function POST(request: Request, context: Context) {
                 return NextResponse.json({ error: 'Published story not found.' }, { status: 404 });
             if (!String(b.content || '').trim())
                 return NextResponse.json({ error: 'Write some feedback first.' }, { status: 400 });
-            await prisma.workReview.create({ data: { authorUsername: author.username, reviewerUsername: user.username, reviewerRole: user.role, workType:writingType(story as unknown as Story), workTitle: story.title, workContent: story.content, content: String(b.content).slice(0, 6000) } });
+            await prisma.workReview.create({ data: { authorUsername: author.username, reviewerUsername: user.username, reviewerRole: user.role, storyId:story.id,workType:writingType(story as unknown as Story), workTitle: story.title, workContent: story.content, content: String(b.content).slice(0, 6000) } });
             return NextResponse.json({ success: true });
         }
         if (resource === 'dify-cagent-guide') {

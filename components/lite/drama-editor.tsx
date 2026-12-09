@@ -1,10 +1,11 @@
 'use client';
+import { adventureTopic } from '@/lib/adventure-topics';
 import { processFetch, trackProcess } from '@/lib/process-bus';
 
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {ChevronRight,Cloud,FlipHorizontal,ImagePlus,MessageCircle,Plus,Search,Sparkles,Theater,Trash2,UsersRound,X} from 'lucide-react';
 import {toast} from 'sonner';
-import type {Character,DramaActor,DramaProject,DramaScene,Story} from '@/lib/types';
+import type {Character,DramaActor,DramaComicLayout,DramaProject,DramaScene,Story} from '@/lib/types';
 import {actorContribution,tableauProject,actorX,blankDramaScene,sceneTitle,removeDramaScene,DRAMA_ACTOR_WIDTH,dramaProblems,MAX_DRAMA_SCENES,withDrama} from '@/lib/drama';
 import {type DramaSuggestion,dramaSuggestions} from '@/lib/drama-suggestions';
 import {api,IdeaPackButton,Modal} from './common';
@@ -32,6 +33,8 @@ export function DramaEditor({story,characters,onChange,onCreateCharacter,onDelet
     const [insertion,setInsertion]=useState(0),[deleteScene,setDeleteScene]=useState<string|null>(null),[stageSize,setStageSize]=useState({width:600,height:400});
     const stage=useRef<HTMLDivElement>(null),latest=useRef(story),actorNodes=useRef(new Map<string,HTMLDivElement>()),suggestionRequest=useRef<AbortController|null>(null);
     const bubbleNodes=useRef(new Map<string,HTMLDivElement>()),[measureVersion,setMeasureVersion]=useState(0);
+    const layoutProbe=useRef<HTMLDivElement>(null);
+    const sceneLayouts=useRef(new Map<string,DramaComicLayout>());
     const [reviewBusy,setReviewBusy]=useState(false),[reviewNotice,setReviewNotice]=useState('');
     const reviewing=useRef(false);
     const drag=useRef<{id:string;pointerId:number;x:number;y:number;actor:DramaActor}|null>(null);
@@ -92,6 +95,29 @@ export function DramaEditor({story,characters,onChange,onCreateCharacter,onDelet
         placements.set(a.characterId,p);occupied.push(p);
     }
     void measureVersion;
+    // Measure the read-only bubble style, including when a character's editor is still open.
+    useLayoutEffect(()=>{
+        const root=stage.current,probe=layoutProbe.current;
+        if(!root||!probe||root.clientWidth<160||root.clientHeight<180)return;
+        const read=()=>{
+            const size={width:root.clientWidth,height:root.clientHeight};
+            if(size.width!==stageSize.width||size.height!==stageSize.height)return;
+            const occupied:Rect[]=[];
+            const bubbles=scene.actors.flatMap((a,index)=>{
+                const measurement=Array.from(probe.children).find((node):node is HTMLElement=>node instanceof HTMLElement && node.dataset.characterId===a.characterId);
+                if(!measurement)return [];
+                const {width,fontSize}=dramaBubbleSize(actorRects[index],size);
+                const range=placeDramaBubble(actorRects[index],{width,height:measurement.offsetHeight},size,actorRects,occupied);
+                occupied.push(range);
+                return [{characterId:a.characterId,fontSize,...range}];
+            });
+            sceneLayouts.current.set(scene.id,{...size,bubbles});
+        };
+        read();
+        const observer=new ResizeObserver(read);
+        Array.from(probe.children).forEach(node=>observer.observe(node));
+        return ()=>observer.disconnect();
+    });
     async function background(){if(generating||!scene.backgroundPrompt.trim())return;const id=scene.id,description=scene.backgroundPrompt;setGenerating(id);try{const r=await api('/api/ai',{kind:'image',storyId:story.id,elementType:'setting',description,drama:true});if(latest.current.canvas.drama?.scenes.find(s=>s.id===id)?.backgroundPrompt===description){editScene(id,s=>({...s,backgroundImageUrl:r.imageUrl}));const active=tableauProject(latest.current.canvas.drama!);if(active.scenes[active.activeScene]?.id===id)setBackgroundEditing(false);toast.success('Your scene background is ready.');}else toast.info('Your description changed. Generate again for the new idea.');}catch(e){toast.error((e as Error).message);}finally{setGenerating(null);}}
     async function suggest(){
         if(tipBusy)return;const key=currentSelection.current;const controller=new AbortController();suggestionRequest.current=controller;setTipBusy(true);setTipError('');
@@ -102,7 +128,11 @@ export function DramaEditor({story,characters,onChange,onCreateCharacter,onDelet
     function chooseIdea(idea:DramaSuggestion){if(idea.kind==='action'||!scene.actors.some(a=>a.characterId===idea.characterId)||line&&(idea.characterId!==selected||idea.kind!==line.kind))return;const previous=scene.lines.find(l=>l.characterId===idea.characterId)?.text.trim();trackProcess('RS_AI_ACCEPT',{sceneId:scene.id,targetId:idea.characterId,afterText:idea.frame,contentSource:'ai_generated'});chooseMode(idea.kind,idea.characterId,previous?previous+'\n'+idea.frame:idea.frame);setSelected(idea.characterId);setInsertion(i=>i+1);}
     async function next(){
         if(reviewing.current||generating)return;
-        const candidate=withDrama(latest.current,tableauProject(latest.current.canvas.drama!));
+        const prepared=tableauProject(latest.current.canvas.drama!);
+        const candidate=withDrama(latest.current,{...prepared,scenes:prepared.scenes.map(item=>{
+            const comicLayout=sceneLayouts.current.get(item.id)??item.comicLayout;
+            return comicLayout?{...item,comicLayout}:item;
+        })});
         const missing=candidate.canvas.drama!.scenes.findIndex(s=>!s.sceneDescription?.trim());
         if(missing>=0){
             setShowDescriptionErrors(true);setReviewNotice('Write a scene description, then review your drama.');
@@ -133,7 +163,7 @@ export function DramaEditor({story,characters,onChange,onCreateCharacter,onDelet
                     </nav>
                     <DramaCoach story={withDrama(story,project)} scene={scene} line={line} suggesting={tipBusy}/>
                 </div>
-                <div className={"drama-stage "+(selected?"has-word-editor":"")} ref={stage} onPointerDown={e=>{if(!(e.target as Element).closest('.drama-actor,.drama-bubble-anchor.is-editing,.drama-stage-add,.drama-background-controls'))setSelected('');}} aria-label={`Stage for ${scene.name}`} style={scene.backgroundImageUrl?{backgroundImage:`linear-gradient(#fff9ec12,#fff9ec12),url(${JSON.stringify(scene.backgroundImageUrl)})`}:undefined}>
+                <div className={"drama-stage "+(selected?"has-word-editor":"")} ref={stage} onPointerDown={e=>{if(!(e.target as Element).closest('.drama-actor,.drama-bubble-anchor.is-editing,.drama-stage-add,.drama-background-controls'))setSelected('');}} aria-label={`Stage for ${scene.name}`} style={scene.backgroundImageUrl?{backgroundImage:`linear-gradient(#fff9ec12,#fff9ec12),url(${JSON.stringify(scene.backgroundImageUrl)})`,...(scene.backgroundImageUrl==='/adventure/world.webp' && adventureTopic(story.canvas.adventureTopic)?{backgroundSize:'cover, 250%',backgroundPosition:`center, ${adventureTopic(story.canvas.adventureTopic)!.viewX}% ${adventureTopic(story.canvas.adventureTopic)!.viewY}%`}:{})}:undefined}>
                     {!scene.backgroundImageUrl&&<div className="drama-stage-empty" aria-hidden="true"/>}
                     {scene.backgroundImageUrl&&!backgroundEditing&&<button type="button" className="outline-button drama-background-edit drama-background-controls" onClick={()=>setBackgroundEditing(true)}><ImagePlus size={18}/>Edit background</button>}
                     {(!scene.backgroundImageUrl||backgroundEditing)&&<div className="drama-background-controls drama-background-form">
@@ -144,12 +174,21 @@ export function DramaEditor({story,characters,onChange,onCreateCharacter,onDelet
                     </div>}
                     {scene.actors.map(a=>{const c=story.characterSnapshots.find(c=>c.id===a.characterId);if(!c)return null;return <div className={`drama-actor ${selected===a.characterId?'selected':''}`} key={a.characterId} ref={node=>{if(node)actorNodes.current.set(a.characterId,node);else actorNodes.current.delete(a.characterId);}} style={{left:`${a.x}%`,top:`${a.y}%`,width:`${DRAMA_ACTOR_WIDTH*a.scale}%`}}><button className="drama-actor-grip" data-process-drag="DR_ACTOR_MOVE" data-process-target={a.characterId} data-process-state={JSON.stringify({x:a.x,y:a.y})} aria-label={`Move ${c.name}`} onKeyDown={e=>{const dx=e.key==='ArrowLeft'?-2:e.key==='ArrowRight'?2:0,dy=e.key==='ArrowUp'?-2:e.key==='ArrowDown'?2:0;if(dx||dy){e.preventDefault();actorChange(a.characterId,{x:a.x+dx,y:a.y+dy});}else if(e.key==='Enter')setSelected(a.characterId);}} onPointerDown={e=>{if(e.button!==0)return;e.preventDefault();setSelected(a.characterId);e.currentTarget.setPointerCapture(e.pointerId);drag.current={id:a.characterId,pointerId:e.pointerId,x:e.clientX,y:e.clientY,actor:a};}} onPointerMove={e=>{const d=drag.current,r=stage.current?.getBoundingClientRect();if(!d||d.pointerId!==e.pointerId||!r)return;if(Math.hypot(e.clientX-d.x,e.clientY-d.y)>3)actorChange(d.id,{x:clamp(d.actor.x+(e.clientX-d.x)/r.width*100,2,98),y:clamp(d.actor.y+(e.clientY-d.y)/r.height*100,5,96)});}} onPointerUp={e=>{const d=drag.current;drag.current=null;if(d&&Math.hypot(e.clientX-d.x,e.clientY-d.y)<4){setSelected(a.characterId);}}} onPointerCancel={()=>{drag.current=null;}}><img src={actorImage(c)} alt={c.name} style={{transform:a.flipped?'scaleX(-1)':undefined}} draggable={false}/></button>{selected===a.characterId&&<DramaResizeHandles name={c.name} scale={a.scale} onScale={scale=>actorChange(a.characterId,{scale})}/>}<span className="drama-actor-name">{c.name}</span></div>;})}
                     {scene.actors.map(a=>{const c=story.characterSnapshots.find(c=>c.id===a.characterId),bubble=scene.lines.find(l=>l.characterId===a.characterId),active=selected===a.characterId;if(!c||!active&&!bubble?.text.trim())return null;return <div className={'drama-bubble-anchor drama-character-writing '+(active?'is-editing ':'')+(bubble?.kind==='thought'?'thought':'dialogue')} key={'bubble-'+a.characterId} ref={node=>{if(node)bubbleNodes.current.set(a.characterId,node);else bubbleNodes.current.delete(a.characterId);}} style={{width:placements.get(a.characterId)!.width,left:placements.get(a.characterId)!.left,top:placements.get(a.characterId)!.top,'--drama-word-size':dramaBubbleSize(actorRect(a),stageSize,active).fontSize+'px'} as React.CSSProperties}>{active?<DramaBubble line={bubble} name={c.name} insertion={insertion} onKind={kind=>chooseMode(kind)} onText={text=>bubble&&bubble.kind!=='action'&&chooseMode(bubble.kind,a.characterId,text)} onRemove={removeWords}/>:<div className={'drama-bubble-preview '+bubble!.kind} aria-label={c.name+' '+bubble!.kind}><b>{bubble!.kind==='thought'?<Cloud size={18}/>:<MessageCircle size={18}/>} {c.name}</b><span>{bubble!.text}</span></div>}<DramaConnector placement={placements.get(a.characterId)!} thought={bubble?.kind==='thought'}/></div>;})}
+                    <div ref={layoutProbe} className="drama-comic-layout-probe drama-character-writing" aria-hidden="true">
+                        {scene.actors.map(a=>{
+                            const c=story.characterSnapshots.find(c=>c.id===a.characterId),word=scene.lines.find(l=>l.characterId===a.characterId&&l.text.trim());
+                            if(!c||!word)return null;
+                            const {width,fontSize}=dramaBubbleSize(actorRect(a),stageSize);
+                            return <div key={a.characterId} data-character-id={a.characterId} className={'drama-bubble-preview '+word.kind} style={{width,'--drama-word-size':fontSize+'px'} as React.CSSProperties}><b>{word.kind==='thought'?<Cloud size={18}/>:<MessageCircle size={18}/>} {c.name}</b><span>{word.text}</span></div>;
+                        })}
+                    </div>
                     {scene.backgroundImageUrl&&!backgroundEditing&&!scene.actors.length&&<button className="drama-stage-add" onClick={()=>setCastOpen(true)}><UsersRound size={28}/>Open My Cast to choose a character ←</button>}
                 </div>
                 <div className="drama-stage-tools">{actor?<><b>{story.characterSnapshots.find(c=>c.id===selected)?.name}</b><span>Drag a picture corner to resize</span><button className="outline-button" onClick={()=>actorChange(selected,{flipped:!actor.flipped})}><FlipHorizontal size={17}/>Flip</button><button className="icon-button" aria-label="Remove selected character from scene" onClick={()=>removeActor(selected)}><Trash2 size={19}/></button></>:<span>Drag to move · click to write</span>}<button className="text-button" onClick={()=>setSelected('')}>Done</button></div>
             </section>
             <aside className="drama-support-panel">
                 <section className="drama-scene-description">
+                    {story.canvas.inspiration && <p className="drama-discovered-idea"><b>Your discovered idea:</b> {story.canvas.inspiration}</p>}
                     <label htmlFor="drama-scene-description">Scene description</label>
                     <p id="drama-scene-description-help">In your own words, describe where this scene happens and what is happening.</p>
                     <textarea id="drama-scene-description" ref={descriptionInput} aria-label="Scene description" aria-describedby={'drama-scene-description-help'+(showDescriptionErrors&&!scene.sceneDescription?.trim()?' drama-description-reminder':'')} aria-invalid={showDescriptionErrors&&!scene.sceneDescription?.trim()} required value={scene.sceneDescription||''} onChange={e=>sceneChange({sceneDescription:e.target.value})} placeholder="Describe your scene…" maxLength={2000}/>

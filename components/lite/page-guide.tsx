@@ -7,9 +7,8 @@ import {ArrowLeft, ArrowRight, X} from 'lucide-react';
 type GuideStep = {target:string; title:string; text:string};
 const guides: Record<string, readonly GuideStep[]> = {
   map: [
-    {target:'.story-pin-dock',title:'Choose a writing type',text:'Drag Story or Drama out of the wooden box and onto your map. Story tells events in five parts. Drama uses scenes, dialogue and thoughts. You can also click a pin, then click a place on the map.'},
-    {target:'.map-drawing-surface',title:'Your writing world',text:'Click a saved pin to read your work. Continue opens an unfinished draft. Its × lets you review the draft before choosing whether to delete it.'},
-    {target:'.map-farm-link',title:'Back to your farm',text:'Click My Farm to visit your garden, read comments on your Writing Board, or visit your friends’ farms.'},
+    {target:'.adventure-world',title:'Choose a topic',text:'Choose an open wooden sign, then choose Story or Drama. Finish a piece of writing to discover the next topic.'},
+    {target:'.adventure-farm-sign',title:'Back home',text:'Return home to visit your garden, library, and feedback.'},
   ],
   characters: [
     {target:'.character-deck',title:'Choose your characters',text:'Click a character card to choose who will be in your story. Or click Create a New Character to make someone new.'},
@@ -18,10 +17,10 @@ const guides: Record<string, readonly GuideStep[]> = {
   ],
   studio: [
     {target:'.species-picker',title:'Choose a species',text:'First, choose what kind of character you want to create. You can also imagine your own species.'},
-    {target:'.sketch-section',title:'Draw your idea',text:'Draw what your character looks like. Use the pencil, eraser and undo tools. A simple sketch is enough.'},
-    {target:'.character-input-fields',title:'Tell us about your character',text:'Give your character a name. Add how they look and what they are like. Age and the extra details are optional.'},
+    {target:'.character-input-fields',title:'Tell us about your character',text:'Give your character a name. Add how they look or what they are like.'},
+    {target:'.sketch-section',title:'Add a drawing if you want',text:'Choose Add a drawing to open the pencil and eraser. You can also make a portrait using just your words.'},
     {target:'.tips-box',title:'Need a word?',text:'Click a details field and AI Tips will help with that field. Tap a word you like, then change it to fit your character.'},
-    {target:'.studio-footer > div',title:'Make your portrait',text:'Choose a species, add a name, then draw or describe your character. Generate portrait makes one picture for your card.'},
+    {target:'.studio-footer > div',title:'Make your portrait',text:'Select Generate portrait to turn your details into a picture for your card.'},
     {target:'.portrait-section',title:'Save your card',text:'Your picture is ready to use straight away. Click Save character & continue to keep it in your deck.'},
   ],
   detail: [
@@ -45,7 +44,7 @@ const guides: Record<string, readonly GuideStep[]> = {
   ],
   finish: [
     {target:'.story-paper',title:'Read your whole story',text:'Read all five parts together. Give your story a title and check that the events make sense.'},
-    {target:'.final-check',title:'Share your adventure',text:'You can keep editing, download or print your story. Save to My Writing Map when you are happy with it.'},
+    {target:'.final-check',title:'Share your adventure',text:'You can keep editing, download or print your story. Save it when you are ready to return to the adventure map.'},
   ],
   'drama-scenes': [
     {target:'.drama-background-controls',title:'First, make a place',text:'Describe where your scene happens. Make background turns your idea into the picture on your stage.'},
@@ -55,7 +54,7 @@ const guides: Record<string, readonly GuideStep[]> = {
     {target:'.drama-stage',title:'Says or Thinks',text:'Click a character on stage to write their speech or private thought in a bubble. Give each character their own words.'},
     {target:'.drama-scene-description',title:'Describe your scene',text:'In your own words, describe the place and what is happening. This is part of your final script.'},
     {target:'.drama-scene-coach',title:'Think with Cagent',text:'The bear above your stage reads your scene and offers a question to help you think. Keep writing in your own words; you do not need to reply to Cagent.'},
-    {target:'.drama-review-button',title:'Review My Drama',text:'Finish your scenes, character words and scene descriptions. Click this button on the right to read your complete script.'},
+    {target:'.drama-review-button',title:'Review My Drama',text:'Finish your scenes, character words and scene descriptions. Click to see your scenes together as a comic.'},
   ],
   'drama-write': [
     {target:'.drama-stage',title:'Write on your stage',text:'Choose a character on the stage. Write in the bubble above their picture: Says is spoken dialogue; Thinks is private. Every character’s words appear together.'},
@@ -63,11 +62,11 @@ const guides: Record<string, readonly GuideStep[]> = {
     {target:'.drama-language',title:'Ideas for your own scene',text:'Click Get suggestions when you want help. AI reads your background, cast and current lines. If you chose Says or Thinks, the suggestions match that character and choice. Click a sentence frame to insert it above that character, then fill its blanks. Without a choice, get ideas for the whole scene.'},
     {target:'.drama-scene-coach',title:'Think with Cagent',text:'The bear above your stage reads your current scene. Its question helps you plan your characters’ words. You do not need to type a reply.'},
     {target:'.drama-stage-tools',title:'Arrange your characters',text:'Move, resize or flip your selected character. Speech and thoughts stay visible together; there is no playback or line order.'},
-    {target:'.drama-review-button',title:'Review My Drama',text:'Give each character one speech or thought, finish the scene descriptions and fill any blanks. Click here to read your complete script.'},
+    {target:'.drama-review-button',title:'Review My Drama',text:'Give each character one speech or thought, finish the scene descriptions and fill any blanks. Click to see your comic.'},
   ],
   'drama-finish': [
-    {target:'.drama-script-paper',title:'Your complete script',text:'Read each scene, the dialogue, thoughts and directions together. Make sure your characters sound like themselves.'},
-    {target:'.final-check',title:'Save your drama',text:'Keep editing, ask Cagent for a review, or download and print your script. Save to My Writing Map adds it at your Drama pin and to your Writing Board. Values grow when your writing shows them.'},
+    {target:'.drama-script-paper',title:'Review your comic',text:'Check the scenes in order. Look for your characters, speech and thought bubbles, and the description under each picture.'},
+    {target:'.final-check',title:'Save your comic',text:'Keep editing if you want to change anything, or save your comic to return to your adventure map.'},
   ],
 };
 

@@ -1,9 +1,10 @@
 'use client';
 import { trackProcess } from '@/lib/process-bus';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Pencil, Eraser, Undo2, Trash2, Shuffle, Plus } from 'lucide-react';
 import type { Character } from '@/lib/types';
-import { api, LoadingButton, PortraitCard, WoodTitle, Bear } from './common';
+import { api, LoadingButton, PortraitCard, Bear } from './common';
+import './character-studio-drawing.css';
 const empty = { id: '', name: '', age: '', appearance: '', traits: '', background: '', strength: '', challenge: '', imageUrl: '', sketch: '', species: '' };
 const drawingQuestions: Record<string,string> = {
     Appearance:'What small detail will make your character easy to recognise?',
@@ -23,7 +24,7 @@ export default function CharacterStudio({ initial, onSaved, onCancel }: {
 }) {
     const [character, setCharacter] = useState<Character>(initial || empty);
     const canvas = useRef<HTMLCanvasElement>(null);
-    const strokes = useRef<string[]>([]);
+    const strokes = useRef<{ image: string; hasDrawing: boolean }[]>([]);
     const drawing = useRef(false);
     const [tool, setTool] = useState<'pencil' | 'eraser'>('pencil');
     const [color, setColor] = useState('#293245');
@@ -41,6 +42,13 @@ export default function CharacterStudio({ initial, onSaved, onCancel }: {
     const [tipBusy, setTipBusy] = useState(false);
 
     const [drawingReady, setDrawingReady] = useState(Boolean(initial?.sketch));
+    const [drawingOpen, setDrawingOpen] = useState(Boolean(initial?.sketch));
+    const drawingPanelId = useId();
+    const hasSketch = drawingOpen && drawingReady;
+    const writtenClues = [
+        ['Appearance', character.appearance], ['Personality', character.traits], ['Background', character.background],
+        ['Strength', character.strength], ['Challenge', character.challenge],
+    ].filter(([, value]) => value?.trim());
     const update = (key: keyof Character, value: string) => setCharacter(c => ({ ...c, [key]: value }));
     useEffect(() => { const c = canvas.current; if (!c)
         return; const ctx = c.getContext('2d')!; ctx.fillStyle = '#fffdf5'; ctx.fillRect(0, 0, c.width, c.height); if (initial?.sketch) {
@@ -49,21 +57,37 @@ export default function CharacterStudio({ initial, onSaved, onCancel }: {
         img.src = initial.sketch;
     } }, [initial]);
     function point(e: React.PointerEvent<HTMLCanvasElement>) { const c = canvas.current!, r = c.getBoundingClientRect(); return { x: (e.clientX - r.left) * c.width / r.width, y: (e.clientY - r.top) * c.height / r.height }; }
-    function start(e: React.PointerEvent<HTMLCanvasElement>) { const c = canvas.current!; strokes.current.push(c.toDataURL()); if (strokes.current.length > 30)
-        strokes.current.shift(); drawing.current = true; c.setPointerCapture(e.pointerId); const p = point(e), ctx = c.getContext('2d')!; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.lineWidth = tool === 'eraser' ? 24 : 4; ctx.strokeStyle = tool === 'eraser' ? '#fffdf5' : color; }
+    function rememberDrawing() {
+        const c = canvas.current!;
+        strokes.current.push({ image: c.toDataURL(), hasDrawing: drawingReady });
+        if (strokes.current.length > 30) strokes.current.shift();
+    }
+    function start(e: React.PointerEvent<HTMLCanvasElement>) { const c = canvas.current!; rememberDrawing();
+        drawing.current = true; c.setPointerCapture(e.pointerId); const p = point(e), ctx = c.getContext('2d')!; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.lineWidth = tool === 'eraser' ? 24 : 4; ctx.strokeStyle = tool === 'eraser' ? '#fffdf5' : color; }
     function move(e: React.PointerEvent<HTMLCanvasElement>) { if (!drawing.current)
-        return; const p = point(e); const ctx = canvas.current!.getContext('2d')!; ctx.lineTo(p.x, p.y); ctx.stroke(); setDrawingReady(true); }
-    function undo() { const url = strokes.current.pop(); if (!url)
-        return; trackProcess("REV_DRAW_UNDO",()=>({beforeSketch:canvas.current?.toDataURL('image/jpeg',0.75),targetId:character.id})); const img = new Image(); img.onload = () => { canvas.current!.getContext('2d')!.drawImage(img, 0, 0); }; img.src = url; }
-    function clear() { const c = canvas.current!, before=c.toDataURL(); strokes.current.push(before); trackProcess("REV_DRAW_CLEAR",{beforeSketch:before,targetId:character.id}); const ctx = c.getContext('2d')!; ctx.fillStyle = '#fffdf5'; ctx.fillRect(0, 0, c.width, c.height); setDrawingReady(false); }
+        return; const p = point(e); const ctx = canvas.current!.getContext('2d')!; ctx.lineTo(p.x, p.y); ctx.stroke(); if (tool === 'pencil') setDrawingReady(true); }
+    function undo() {
+        const previous = strokes.current.pop();
+        if (!previous) return;
+        trackProcess("REV_DRAW_UNDO",()=>({beforeSketch:canvas.current?.toDataURL('image/jpeg',0.75),targetId:character.id}));
+        const img = new Image();
+        img.onload = () => {
+            canvas.current?.getContext('2d')?.drawImage(img, 0, 0);
+            setDrawingReady(previous.hasDrawing);
+        };
+        img.src = previous.image;
+    }
+    function clear() { const c = canvas.current!, before=c.toDataURL(); rememberDrawing(); trackProcess("REV_DRAW_CLEAR",{beforeSketch:before,targetId:character.id}); const ctx = c.getContext('2d')!; ctx.fillStyle = '#fffdf5'; ctx.fillRect(0, 0, c.width, c.height); setDrawingReady(false); }
     async function generate() { if (generationPending.current || character.imageUrl || savePending.current) return; if (!selectedSpecies.trim()) { setError('Choose a character type first.'); return; } if (!character.name.trim()) {
         setError('Give your character a name first.');
         return;
-    } if (!drawingReady && !character.appearance.trim()) {
-        setError('Draw your character or describe how they look.');
+    } if (!hasSketch && !writtenClues.length) {
+        setError('Add a detail about your character, such as how they look or what they are like.');
         return;
     } generationPending.current = true; setBusy(true); setError(''); try {
-        const r = await api('/api/ai', { kind: 'image', elementType: 'character', species: selectedSpecies, sketch: drawingReady ? canvas.current?.toDataURL('image/png') : undefined, description: `Species: ${selectedSpecies}; name: ${character.name}; appearance: ${character.appearance}; traits: ${character.traits}; background: ${character.background}` });
+        const description = [['Character type', selectedSpecies], ['Name', character.name], ...writtenClues]
+            .map(([label, value]) => label + ': ' + value.trim()).join('; ');
+        const r = await api('/api/ai', { kind: 'image', elementType: 'character', species: selectedSpecies, sketch: hasSketch ? canvas.current?.toDataURL('image/png') : undefined, description });
         setMockPreview(Boolean(r.mock));
         setCharacter(c => ({ ...c, imageUrl: r.imageUrl, spriteUrl: r.spriteUrl || '' }));
         if (r.spriteStatus === 'failed') setError('The portrait is ready. A transparent stage picture could not be made yet. You can save the card, then try again from the drama stage.');
@@ -90,7 +114,8 @@ export default function CharacterStudio({ initial, onSaved, onCancel }: {
     function focusField(next: string) { if (focusRef.current === next) return; focusRef.current = next; setFocus(next); generatedTips.current=false; setTips(TIP_WORDS[next] || TIP_WORDS.Appearance); }
     function addTip(word: string) { trackProcess(generatedTips.current?'RS_AI_ACCEPT':'PW_RESOURCE_UPTAKE',{word,field:focus,contentSource:generatedTips.current?'ai_generated':'fixed_tip_bank'}); const key = TIP_FIELDS[focus] || 'appearance'; update(key, [character[key], word].filter(Boolean).join(', ')); }
     async function save() { if (savePending.current || generationPending.current || !character.imageUrl) return; savePending.current = true; creationKey.current ||= crypto.randomUUID(); setSaving(true); setError(''); try {
-        const r = await api('/api/data', { action: 'saveCharacter', creationKey: creationKey.current, character: { ...character, sketch: drawingReady ? canvas.current?.toDataURL('image/png') : character.sketch } });
+        const sketch = hasSketch ? canvas.current?.toDataURL('image/png') ?? '' : '';
+        const r = await api('/api/data', { action: 'saveCharacter', creationKey: creationKey.current, character: { ...character, sketch } });
         await onSaved(r.character);
     }
     catch (e) {
@@ -101,10 +126,10 @@ export default function CharacterStudio({ initial, onSaved, onCancel }: {
         setSaving(false);
     } }
 
-    const currentStep = character.imageUrl ? 3 : busy ? 2 : drawingReady || character.appearance ? 1 : 0;
+    const currentStep = character.imageUrl ? 3 : busy ? 2 : selectedSpecies ? 1 : 0;
     return <div className="studio-page">
-      <div className="studio-steps" aria-label="Character creation progress">{['Choose & draw', 'Add details', 'Make a portrait', 'Save your card'].map((label, index) => <span key={label} className={index === currentStep ? 'active' : ''}><b>{index + 1}</b>{label}{index < 3 && <span>›</span>}</span>)}</div>
-      <p className="studio-instruction">{character.imageUrl ? 'Your portrait is ready. Save your card!' : 'Choose · Draw · Imagine'}</p>
+      <div className="studio-steps" aria-label="Character creation progress">{['Choose a type', 'Describe or draw', 'Make a portrait', 'Save your card'].map((label, index) => <span key={label} className={index === currentStep ? 'active' : ''}><b>{index + 1}</b>{label}{index < 3 && <span>›</span>}</span>)}</div>
+      <p className="studio-instruction">{character.imageUrl ? 'Your portrait is ready. Save your card!' : 'Describe your character in words. Add a drawing if you want.'}</p>
       <section className="character-input-fields" aria-label="Character details">
         <label><span className="field-label">Name <em>*</em></span><input aria-label="Character name" value={character.name} onFocus={() => focusField('Name')} onChange={e => update('name', e.target.value)} placeholder="What is their name?" maxLength={80}/></label>
         <label><span className="field-label">Age <small>(optional)</small></span><input aria-label="Character age" value={character.age} onFocus={() => focusField('Age')} onChange={e => update('age', e.target.value)} placeholder="e.g. 10" maxLength={20}/></label>
@@ -114,9 +139,29 @@ export default function CharacterStudio({ initial, onSaved, onCancel }: {
       </section>
       <div className="studio-grid">
         <section className="species-picker" aria-label="Choose a character type"><h2>Character type <span>*</span></h2><div>{SPECIES.map(item => <button key={item.name} className={selectedSpecies === item.name ? 'selected' : ''} aria-pressed={selectedSpecies === item.name} aria-label={`Character type: ${item.name}`} data-process-code="PW_CHAR_TYPE" onClick={() => update('species', item.name)}><span>{item.icon}</span><b>{item.name}</b></button>)}</div><label>Or imagine one<input aria-label="Custom character type" value={SPECIES.some(item => item.name === selectedSpecies) ? '' : selectedSpecies} onChange={e => update('species', e.target.value)} placeholder="e.g. robot" maxLength={60}/></label></section>
-        <section className="sketch-section"><h2>Your drawing</h2><div className="drawing-tools"><button className={tool === 'pencil' ? 'active' : ''} onClick={() => setTool('pencil')} data-process-code="PW_DRAW_TOOL" aria-label="Pencil"><Pencil size={19}/></button><button className={tool === 'eraser' ? 'active' : ''} onClick={() => setTool('eraser')} data-process-code="PW_DRAW_TOOL" aria-label="Eraser"><Eraser size={19}/></button><button onClick={undo} aria-label="Undo drawing"><Undo2 size={19}/></button><button onClick={clear} aria-label="Clear drawing"><Trash2 size={19}/></button><input type="color" aria-label="Pencil colour" value={color} onChange={e => {trackProcess("PW_DRAW_TOOL",{tool,color:e.target.value});setColor(e.target.value);}}/></div><div className="sketch-paper"><canvas data-process-sketch="true" data-process-tool={tool} data-process-color={color} data-process-target={character.id||"new-character"} ref={canvas} width={450} height={550} aria-label="Draw your character" onPointerDown={start} onPointerMove={move} onPointerUp={() => drawing.current = false} onPointerCancel={() => drawing.current = false}/>{!drawingReady && <div className="sketch-hint"><Pencil size={34}/><b>Bring your idea to life</b><span>{selectedSpecies ? `What does your ${selectedSpecies.toLowerCase()} look like?` : 'Choose a species on the left, then draw here.'}</span></div>}</div></section>
+        <section className="sketch-section" data-drawing-open={drawingOpen}>
+          <h2>Your drawing <small>(optional)</small></h2>
+          {drawingOpen || <p className="optional-sketch-copy">You can make a portrait using just your words.</p>}
+          <button type="button" className="outline-button optional-sketch-toggle"
+            aria-expanded={drawingOpen} aria-controls={drawingPanelId} disabled={busy || saving}
+            onClick={() => setDrawingOpen(open => !open)}>
+            {!drawingOpen && <Pencil aria-hidden="true" size={16}/>}
+            {drawingOpen ? 'Continue without drawing' : drawingReady ? 'Use my drawing' : 'Add a drawing'}
+          </button>
+          <div id={drawingPanelId} className="optional-sketch-panel" hidden={!drawingOpen}>
+            <div className="drawing-tools">
+              <button className={tool === 'pencil' ? 'active' : ''} onClick={() => setTool('pencil')} data-process-code="PW_DRAW_TOOL" aria-label="Pencil"><Pencil size={19}/></button>
+              <button className={tool === 'eraser' ? 'active' : ''} onClick={() => setTool('eraser')} data-process-code="PW_DRAW_TOOL" aria-label="Eraser"><Eraser size={19}/></button>
+              <button onClick={undo} aria-label="Undo drawing"><Undo2 size={19}/></button><button onClick={clear} aria-label="Clear drawing"><Trash2 size={19}/></button>
+              <input type="color" aria-label="Pencil colour" value={color} onChange={e => {trackProcess("PW_DRAW_TOOL",{tool,color:e.target.value});setColor(e.target.value);}}/>
+            </div>
+            <div className="sketch-paper"><canvas data-process-sketch="true" data-process-tool={tool} data-process-color={color} data-process-target={character.id||"new-character"} ref={canvas} width={450} height={550} aria-label="Draw your character" onPointerDown={start} onPointerMove={move} onPointerUp={() => drawing.current = false} onPointerCancel={() => drawing.current = false}/>
+              {!drawingReady && <div className="sketch-hint"><Pencil size={34}/><b>Draw your character</b><span>A simple sketch is enough.</span></div>}
+            </div>
+          </div>
+        </section>
         <section className="portrait-section"><h2>Your portrait</h2><div className="portrait-preview">{character.imageUrl ? <PortraitCard character={{ ...character, name: character.name || 'Your character' }}/> : <div className="empty-portrait"><span>✦</span><p>Your portrait appears here<br/>after you click Generate.</p></div>}</div>{mockPreview && <p className="mock-preview-note">Local preview · image generation is simulated.</p>}</section>
-        <section className="character-fields"><div className="tips-box"><header><h3>AI Tips <small>({focus})</small></h3><button className="tiny-button" onClick={shuffle} disabled={tipBusy}><Shuffle size={14}/>{tipBusy ? 'Thinking…' : 'Shuffle'}</button></header><div className="word-chips">{tips.map(t => <button key={t} onClick={() => addTip(t)}>{t}<Plus size={11}/></button>)}</div><Bear variant="drawing" pose="Cagentdraw" responsePose="cagent-planning-v2.webp" busy={tipBusy} onAction={()=>void shuffle()} message={drawingQuestions[focus] || 'What makes your character special?'} hints={["Tap a word you like, then make it your own.","Your drawing and your details help me imagine your character."]}/></div></section>
+        <section className="character-fields"><div className="tips-box"><header><h3>AI Tips <small>({focus})</small></h3><button className="tiny-button" onClick={shuffle} disabled={tipBusy}><Shuffle size={14}/>{tipBusy ? 'Thinking…' : 'Shuffle'}</button></header><div className="word-chips">{tips.map(t => <button key={t} onClick={() => addTip(t)}>{t}<Plus size={11}/></button>)}</div><Bear variant="drawing" pose="Cagentdraw" responsePose="cagent-planning-v2.webp" busy={tipBusy} onAction={()=>void shuffle()} message={drawingQuestions[focus] || 'What makes your character special?'} hints={["Tap a word you like, then make it your own.","Your words help me imagine your character. You can add a sketch too."]}/></div></section>
       </div>
       {error && <p role="alert" className="error-text">{error}</p>}
       <div className="studio-footer"><button className="text-button" onClick={onCancel}>← Back to character selection</button><div>{!character.imageUrl && <LoadingButton busy={busy} disabled={saving} onClick={generate}>Generate portrait</LoadingButton>}<LoadingButton busy={saving} disabled={!character.name.trim() || !selectedSpecies || !character.imageUrl || busy} onClick={save}>Save character & continue</LoadingButton></div></div>

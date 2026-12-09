@@ -36,6 +36,8 @@ export type CanvasEdge = {
 export type StoryCanvas = {
     nodes: CanvasNode[];
     edges: CanvasEdge[];
+    adventureTopic?: string;
+    inspiration?: string;
     writingType?: 'story' | 'drama';
     drama?: DramaProject;
 };
@@ -46,6 +48,11 @@ export type DramaLine = {
     text: string;
 };
 export type DramaActor = { characterId: string; x: number; y: number; scale: number; flipped: boolean };
+export type DramaComicLayout = {
+    width: number;
+    height: number;
+    bubbles: {characterId:string; left:number; top:number; width:number; height:number; anchor:number; side:'above'|'below'|'left'|'right'; fontSize:number}[];
+};
 export type DramaScene = {
     id: string;
     name: string;
@@ -57,6 +64,7 @@ export type DramaScene = {
     actors: DramaActor[];
     lines: DramaLine[];
     archivedLines?: DramaLine[];
+    comicLayout?: DramaComicLayout;
 };
 export type DramaProject = { scenes: DramaScene[]; activeScene: number; mode?: 'tableau' };
 export type Story = {

@@ -21,6 +21,45 @@ model User {
   stories Story[]
   events ResearchEvent[]
   videoJobs VideoJob[]
+  recoveryEmail RecoveryEmail?
+  recoveryTokens AccountRecoveryToken[]
+  assistedRecovery StudentRecoveryRequest?
+}
+model StudentRecoveryRequest {
+  userId String @id
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  email String
+  requestedAt DateTime @default(now())
+  status String @default("pending")
+  codeDigest String? @unique
+  codeExpiresAt DateTime?
+  handledBy String?
+  @@index([status, requestedAt])
+}
+model RecoveryEmail {
+  userId String @id
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  email String
+  verifiedAt DateTime @default(now())
+}
+model AccountRecoveryToken {
+  userId String
+  purpose String
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  digest String @unique
+  email String
+  expiresAt DateTime
+  @@id([userId, purpose])
+}
+model AccountRecoveryLimit {
+  key String @id
+  count Int
+  expiresAt DateTime
+  @@index([expiresAt])
+}
+model RecoveryMailGrant {
+  id String @id
+  sealedRefreshToken String
 }
 model Session {
   token String @id
@@ -162,6 +201,8 @@ model WorkReview {
   workType String @default("story")
   workTitle String?
   workContent String?
+  storyId String?
+  trackedChanges Json?
   content String
   readAt DateTime?
   createdAt DateTime @default(now())

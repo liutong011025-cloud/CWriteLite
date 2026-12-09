@@ -1,0 +1,42 @@
+main[data-student-destinations] .story-header.site-destination-header {
+  height: var(--village-header-height);
+  min-height: var(--village-header-height);
+  padding: 4px clamp(8px, 1vw, 20px);
+}
+
+main[data-student-destinations] .site-destination-header .header-left {
+  flex: none;
+  gap: clamp(5px, .8vw, 12px);
+}
+
+main[data-student-destinations] .site-destination-header .header-user {
+  margin-inline-start: 0;
+}
+
+main[data-student-destinations] .site-destination-header .header-title .wood-title {
+  padding: 4px 8px;
+  font-size: clamp(13px, 1.05vw, 16px);
+}
+
+main[data-student-destinations].legacy-stage > .student-destination-header {
+  position: sticky;
+  top: 0;
+}
+
+main[data-stage="farm"][data-student-destinations] .farm-viewport {
+  top: var(--village-header-height);
+}
+
+main[data-stage="farm"][data-student-destinations] :is(.farm-mute-button, .farm-guide-bulb, .farm-home-button) {
+  top: calc(var(--village-header-height) + 20px);
+}
+
+main[data-stage="farm"][data-student-destinations] .farm-music-credits {
+  top: calc(var(--village-header-height) + 96px);
+}
+
+@media (max-width: 440px) {
+  main[data-student-destinations] .site-destination-header .header-title .wood-title {
+    padding: 0;
+  }
+}

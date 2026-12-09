@@ -17,11 +17,16 @@ import {
 } from "lucide-react"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import FarmScene from "@/components/lite/farm-scene"
+import PersonalWritingBoard from "@/components/lite/personal-writing-board"
+import type { TrackedChange } from "@/lib/teacher-revision"
 import TreeWatering from '@/components/lite/tree-watering'
 import FarmGuide from "@/components/lite/farm-guide"
 import LuminaLibrary from "@/components/lite/lumina-library"
 import { canUseLuminaLibrary } from "@/lib/lumina-library-demo"
 import {farmValueMeaning, farmValueLabel} from "@/components/lite/farm-values"
+import FarmGrowthDialog from "@/components/lite/farm-growth-dialog"
+import { christmasCagent } from "@/lib/cagent-outfit"
+import type { FarmGrowthRecord } from "@/lib/farm-value-reflection"
 import {FARM_SAPLING_SLOTS} from "@/lib/farm-slots"
 
 export interface WorkItem {
@@ -31,6 +36,7 @@ export interface WorkItem {
   content: string
   timestamp: number
   interactionId?: string
+  status?: "draft" | "published"
 }
 
 export interface ReviewItem {
@@ -38,6 +44,8 @@ export interface ReviewItem {
   workType: string
   workTitle: string | null
   workContent: string | null
+  storyId?: string | null
+  trackedChanges?: TrackedChange[] | null
   reviewerUsername: string
   reviewerRole: string
   content: string
@@ -46,15 +54,7 @@ export interface ReviewItem {
 }
 
 /** 單棵樹的成長記錄（與 page 的 TreeGrowthDetail 一致） */
-export interface TreeGrowthDetailRecord {
-  workTitle: string
-  workType: "story" | "review" | "letter" | "drama"
-  excerpt: string
-  triggerSentence?: string
-  overallEvidence?: string
-  reason?: string
-  timestamp: number
-}
+export type TreeGrowthDetailRecord = FarmGrowthRecord
 
 interface OtherMapFlagItem {
   id: string
@@ -99,6 +99,8 @@ interface UserProfilePageProps {
   avatarUrl?: string | null
   avatarEmoji?: string | null
   onBack: () => void
+  onHome?: () => void
+  initialView?: "farm" | "writings"
   onOpenSettings: () => void
   trees?: { id: number; stage: number }[] | null
   treeGrowthDetails?: Record<number, TreeGrowthDetailRecord[]>
@@ -295,7 +297,7 @@ function FarmMuteButton({
         href="/farm-music-credits.html"
         target="_blank"
         rel="noopener noreferrer"
-        className="fixed left-5 top-24 z-50 rounded-md bg-white/90 px-2 py-1 text-xs text-stone-700 shadow-sm hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-500"
+        className="farm-music-credits fixed left-5 top-24 z-50 rounded-md bg-white/90 px-2 py-1 text-xs text-stone-700 shadow-sm hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-500"
       >
         Music credits
       </a>
@@ -405,6 +407,8 @@ export default function UserProfilePage({
   avatarUrl,
   avatarEmoji,
   onBack,
+  onHome,
+  initialView = "farm",
   onOpenSettings,
   trees,
   treeGrowthDetails,
@@ -423,6 +427,8 @@ export default function UserProfilePage({
   const [unreadCount, setUnreadCount] = useState(0)
   const [selectedReview, setSelectedReview] = useState<ReviewItem | null>(null)
   const [selectedWorkForReview, setSelectedWorkForReview] = useState<WorkItem | null>(null)
+  const [comicWork, setComicWork] = useState<WorkItem | null>(null)
+  const [comicStatus, setComicStatus] = useState<"loading" | "ready" | "missing">("loading")
   const [reviewDraft, setReviewDraft] = useState("")
   const [starRatings, setStarRatings] = useState<Record<string, 1 | 2 | 3 | 0>>({
     vocab: 0,
@@ -443,6 +449,7 @@ export default function UserProfilePage({
   const [editingWorkText, setEditingWorkText] = useState("")
   const [savingWorkId, setSavingWorkId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
+  const [boardError, setBoardError] = useState("")
   const [forest, setForest] = useState<{ id: number; stage: number }[]>([])
   const [highlightTreeIds, setHighlightTreeIds] = useState<number[]>([])
   const [selectedTreeId, setSelectedTreeId] = useState<number | null>(null)
@@ -456,7 +463,7 @@ export default function UserProfilePage({
   const backgroundMusicRef = useRef<HTMLAudioElement | null>(null)
   const hoverAudioRef = useRef<HTMLAudioElement | null>(null)
   const lastHoverSoundAtRef = useRef(0)
-  const [viewMode, setViewMode] = useState<"farm" | "writings">("farm")
+  const [viewMode, setViewMode] = useState<"farm" | "writings">(initialView)
   // 进入 farm 视图的次数：用于确保每次切回 farm 时都能重新触发闪光动画
   const [farmViewNonce, setFarmViewNonce] = useState(0)
   const [showOtherWritingMap, setShowOtherWritingMap] = useState(false)
@@ -716,56 +723,47 @@ export default function UserProfilePage({
   }, [isOtherFarm, userId])
 
   useEffect(() => {
-    Promise.all([
-      fetch(`/api/user-works?user_id=${userId}&type=all`).then((r) => r.json()),
-      fetch(`/api/reviews?user_id=${userId}`).then((r) => r.json()),
-    ])
-      .then(([worksRes, reviewsRes]) => {
-        const list: WorkItem[] = []
-        if (worksRes.stories) {
-          worksRes.stories.forEach((s: any) =>
-            list.push({
-              id: s.id,
-              type: s.workType==='drama'?'drama':'story',
-              title: s.title || (s.character?.name ? `${s.character.name}'s Adventure` : "Story"),
-              content: s.content || "",
-              timestamp: s.timestamp ? new Date(s.timestamp).getTime() : new Date(s.updatedAt || 0).getTime(),
-              interactionId: s.interactionId,
-            })
-          )
-        }
-        if (worksRes.reviews) {
-          worksRes.reviews.forEach((r: any) =>
-            list.push({
-              id: r.id,
-              type: "review",
-              title: `Review: ${r.bookTitle || "Book"}`,
-              content: r.content || "",
-              timestamp: r.timestamp ? new Date(r.timestamp).getTime() : new Date(r.updatedAt || 0).getTime(),
-              interactionId: r.interactionId,
-            })
-          )
-        }
-        if (worksRes.letters) {
-          worksRes.letters.forEach((l: any) =>
-            list.push({
-              id: l.id,
-              type: "letter",
-              title: `Letter to ${l.recipient || "Someone"}`,
-              content: l.content || "",
-              timestamp: l.timestamp ? new Date(l.timestamp).getTime() : new Date(l.updatedAt || 0).getTime(),
-              interactionId: l.interactionId,
-            })
-          )
-        }
-        list.sort((a, b) => b.timestamp - a.timestamp)
-        setWorks(list)
-        setReviews(reviewsRes.reviews || [])
-        setUnreadCount(reviewsRes.unreadCount ?? 0)
-      })
-      .catch(console.error)
-      .finally(() => setLoading(false))
-  }, [userId])
+    // Outside the board we only use the review count for the farm badge.
+    if (isOtherFarm && viewMode !== "writings") return
+    const controller = new AbortController()
+    const params = new URLSearchParams({ user_id: userId })
+    const request = async (url: string) => {
+      const res = await fetch(url, { signal: controller.signal, cache: "no-store" })
+      if (!res.ok) throw new Error("Could not open your writing board. Try reopening it.")
+      return res.json()
+    }
+    if (viewMode === "writings") {
+      setLoading(true)
+      setBoardError("")
+    }
+    void Promise.allSettled([
+      viewMode === "writings" ? request("/api/user-works?" + params + "&view=board") : Promise.resolve(null),
+      isOtherFarm ? Promise.resolve(null) : request(viewMode === "writings" ? "/api/reviews" : "/api/reviews?count"),
+    ]).then(([writing, inbox]) => {
+      if (controller.signal.aborted) return
+      if (writing.status === "fulfilled" && writing.value) {
+        const list: WorkItem[] = (writing.value.stories || []).map((row: any) => ({
+          id: row.id, type: row.workType === "drama" ? "drama" : "story", title: row.title || "Untitled writing",
+          content: row.content || "", timestamp: new Date(row.updatedAt).getTime(), interactionId: row.interactionId,
+          status: row.status === "draft" ? "draft" : "published",
+        }))
+        const older = [
+          ...(writing.value.reviews || []).map((row: any) => ({ ...row, type: "review", title: "Review: " + (row.bookTitle || "Book") })),
+          ...(writing.value.letters || []).map((row: any) => ({ ...row, type: "letter", title: "Letter to " + (row.recipient || "Someone") })),
+        ].map((row: any) => ({ ...row, timestamp: new Date(row.timestamp || row.updatedAt || 0).getTime() }))
+        setWorks([...list,...older].sort((a,b)=>b.timestamp-a.timestamp))
+      }
+      if (inbox.status === "fulfilled" && inbox.value) {
+        if (Array.isArray(inbox.value.reviews)) setReviews(inbox.value.reviews)
+        setUnreadCount(inbox.value.unreadCount ?? 0)
+      }
+      if (viewMode === "writings") {
+        if (writing.status === "rejected" || inbox.status === "rejected") setBoardError("Some items couldn’t load. Reopen your Writing Board to try again.")
+        setLoading(false)
+      }
+    })
+    return () => controller.abort()
+  }, [userId, isOtherFarm, viewMode])
 
   // 同步来自主页的小树森林与最近成长信息（仅自己的農場）
   useEffect(() => {
@@ -833,8 +831,6 @@ export default function UserProfilePage({
     }
   }, [recentGrowthTreeId, recentGrowthTreeIds, trees, farmEntryNonce, farmViewNonce, onGrowthAnimationComplete])
 
-  const teacherReviews = reviews.filter((r) => r.reviewerRole === "teacher")
-  const peerReviews = reviews.filter((r) => r.reviewerRole === "student")
   const currentOtherMapChapter =
     otherMapState?.chapters[
       Math.min(otherMapChapterIndex, Math.max(0, (otherMapState?.chapters.length ?? 1) - 1))
@@ -908,12 +904,16 @@ export default function UserProfilePage({
   const handleReviewClick = (r: ReviewItem) => {
     trackProcess("SOC_FEEDBACK_READ",{reviewId:r.id,username:userId});
     setSelectedReview(r)
-    fetch("/api/reviews/mark-read", {
+    if (r.readAt || isOtherFarm) return
+    void fetch("/api/reviews/mark-read", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ user_id: userId, review_ids: [r.id] }),
+      body: JSON.stringify({ review_ids: [r.id] }),
+      keepalive: true,
     })
-      .then(() => {
+      .then((response) => {
+        if (!response.ok) return
+        setReviews(current=>current.map(item=>item.id===r.id?{...item,readAt:Date.now()}:item))
         setUnreadCount((c) => Math.max(0, c - 1))
         if (typeof window !== "undefined") {
           window.dispatchEvent(new CustomEvent("headerRefreshUserInfo"))
@@ -991,9 +991,6 @@ export default function UserProfilePage({
       }
       resetPeerReviewForm()
       setSelectedWorkForReview(null)
-      const refreshed = await fetch(`/api/reviews?user_id=${userId}`).then((r) => r.json())
-      setReviews(refreshed.reviews || [])
-      setUnreadCount(refreshed.unreadCount ?? 0)
       } catch (error) {
       console.error("Submit review failed:", error)
     } finally {
@@ -1037,6 +1034,33 @@ export default function UserProfilePage({
     [currentUsername, userId, editingWorkText]
   )
 
+  if (viewMode === "writings" && !isOtherFarm && currentUsername === userId) {
+    const backToHome = initialView === "writings" ? onHome : undefined
+    return <>
+      <PersonalWritingBoard
+        username={userId} works={works} reviews={reviews} loading={loading} error={boardError}
+        onBack={backToHome || (() => setViewMode("farm"))} backLabel={backToHome ? "Back to Home" : undefined} onStart={onBack}
+        onEdit={onEditStory ? work=>onEditStory(work.id) : undefined}
+        onReview={handleReviewClick} activeReview={selectedReview} onCloseReview={()=>setSelectedReview(null)}
+        onComic={work=>{setComicStatus("loading");setComicWork(work);}}
+      />
+          {comicWork && (
+            <div className="fixed inset-0 z-[210] flex items-center justify-center bg-black/50 p-4" onClick={() => setComicWork(null)}>
+              <section role="dialog" aria-modal="true" aria-labelledby="saved-drama-comic-title" className="max-h-[90vh] w-full max-w-5xl overflow-auto rounded-2xl bg-[#fff8e9] p-5" onClick={e => e.stopPropagation()} onKeyDown={e => { if (e.key === "Escape") setComicWork(null) }}>
+                <div className="flex items-center justify-between gap-3">
+                  <h3 id="saved-drama-comic-title" className="font-hand text-xl font-bold">{comicWork.title}</h3>
+                  <Button type="button" autoFocus variant="outline" onClick={() => setComicWork(null)}>Close</Button>
+                </div>
+                {comicStatus === "loading" && <p role="status">Loading your comic…</p>}
+                {comicStatus === "missing" ? <p role="status">There is no saved comic for this drama. You can still read the script on your Writing Board.</p> :
+                  <img className="drama-comic-image" src={"/api/drama-comic/" + encodeURIComponent(comicWork.id)} alt={"Saved comic of " + comicWork.title} onLoad={() => setComicStatus("ready")} onError={() => setComicStatus("missing")} />}
+                {comicStatus === "ready" && <a className="outline-button" href={"/api/drama-comic/" + encodeURIComponent(comicWork.id) + "?download=1"}>Download comic</a>}
+              </section>
+            </div>
+          )}
+    </>
+  }
+
   if (viewMode === "writings") {
     return (
       <div
@@ -1046,9 +1070,8 @@ export default function UserProfilePage({
       >
         <div className="mx-auto max-w-6xl px-4 py-6 pl-16 lg:pl-20">
           <BackButton onClick={() => setViewMode("farm")} variant="amber" aria-label="Back to Farm" />
-          <div className="grid gap-6 lg:grid-cols-3">
-            {/* Left: My Writings */}
-            <div className="lg:col-span-2">
+          <div>
+            <div>
               <div className="rounded-2xl border-2 border-amber-200/60 bg-white/80 p-6 shadow-lg backdrop-blur-sm">
                 <div className="mb-4 flex items-center gap-2">
                   <BookOpen className="h-6 w-6 text-amber-600" />
@@ -1087,6 +1110,11 @@ export default function UserProfilePage({
                                     </div>
                                     {!isOtherFarm && currentUsername === userId && (
                                       <div className="flex items-center gap-2">
+                                        {w.type === "drama" && (
+                                          <Button type="button" size="sm" variant="outline" onClick={() => { setComicStatus("loading"); setComicWork(w) }}>
+                                            View comic
+                                          </Button>
+                                        )}
                                         {editingWorkId === w.id ? (
                                           <>
                                             <Button
@@ -1157,93 +1185,7 @@ export default function UserProfilePage({
               </div>
             </div>
 
-            {/* Right: Teacher Reviews & Peer Reviews */}
-            <div className="space-y-6">
-              <div className="rounded-2xl border-2 border-blue-200/60 bg-white/80 p-5 shadow-lg backdrop-blur-sm">
-                <div className="mb-3 flex items-center gap-2">
-                  <UserIcon className="h-5 w-5 text-blue-600" />
-                  <h3 className="font-hand font-bold text-foreground">Teacher Reviews</h3>
-                </div>
-                {teacherReviews.length === 0 ? (
-                  <p className="font-hand text-xs text-muted-foreground">No teacher reviews yet.</p>
-                ) : (
-                  <ul className="space-y-2">
-                    {teacherReviews.slice(0, 5).map((r) => (
-                      <li key={r.id}>
-                        <button
-                          type="button"
-                          onClick={() => handleReviewClick(r)}
-                          className={`w-full rounded-xl border px-3 py-2 text-left font-hand text-sm transition hover:border-blue-300 ${
-                            !r.readAt ? "border-blue-300 bg-blue-50/50 font-semibold" : "border-blue-100 bg-white"
-                          }`}
-                        >
-                          <span className="block truncate text-foreground">{r.workTitle || "Review"}</span>
-                          <span className="text-xs text-muted-foreground">by {r.reviewerUsername}</span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-              <div className="rounded-2xl border-2 border-green-200/60 bg-white/80 p-5 shadow-lg backdrop-blur-sm">
-                <div className="mb-3 flex items-center gap-2">
-                  <MessageCircle className="h-5 w-5 text-green-600" />
-                  <h3 className="font-hand font-bold text-foreground">Peer Reviews</h3>
-                </div>
-                {peerReviews.length === 0 ? (
-                  <p className="font-hand text-xs text-muted-foreground">No peer reviews yet.</p>
-                ) : (
-                  <ul className="space-y-2">
-                    {peerReviews.slice(0, 5).map((r) => (
-                      <li key={r.id}>
-                        <button
-                          type="button"
-                          onClick={() => handleReviewClick(r)}
-                          className={`w-full rounded-xl border px-3 py-2 text-left font-hand text-sm transition hover:border-green-300 ${
-                            !r.readAt ? "border-green-300 bg-green-50/50 font-semibold" : "border-green-100 bg-white"
-                          }`}
-                        >
-                          <span className="block truncate text-foreground">{r.workTitle || "Review"}</span>
-                          <span className="text-xs text-muted-foreground">by {r.reviewerUsername}</span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            </div>
           </div>
-
-          {selectedReview && (
-            <div
-              className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-              onClick={() => setSelectedReview(null)}
-            >
-              <div
-                className="max-h-[90vh] w-full max-w-2xl overflow-auto rounded-2xl border-2 border-primary/20 bg-white p-6 shadow-2xl"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <div className="mb-4 flex items-center justify-between">
-                  <h3 className="font-hand text-lg font-bold text-foreground">{selectedReview.workTitle || "Review"}</h3>
-                  <Button variant="ghost" size="sm" onClick={() => setSelectedReview(null)} className="rounded-xl">
-                    Close
-                  </Button>
-                </div>
-                <div className="space-y-4">
-                  <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-4">
-                    <p className="mb-1 font-hand text-xs font-bold text-muted-foreground">Review by {selectedReview.reviewerUsername}</p>
-                    <p className="whitespace-pre-wrap font-hand text-sm text-foreground">{selectedReview.content}</p>
-                  </div>
-                  {selectedReview.workContent && (
-                    <div className="rounded-xl border border-border bg-muted/30 p-4">
-                      <p className="mb-1 font-hand text-xs font-bold text-muted-foreground">Your work</p>
-                      <pre className="whitespace-pre-wrap font-hand text-sm text-foreground">{selectedReview.workContent}</pre>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          )}
 
           {isOtherFarm && selectedWorkForReview && (
             <div
@@ -1386,8 +1328,8 @@ export default function UserProfilePage({
       {...(!isOtherFarm ? { "data-no-header": "true" } : {})}
     >
       {/* My Farm - 固定視窗鋪滿，背景 object-cover 不露 firstmap，前景用 % 鎖定相對位置 */}
-      <div ref={farmContainerRef} className="fixed inset-x-0 top-0 w-full overflow-hidden" style={{bottom:'var(--cwrite-footer-height)'}}>
-        {!isOtherFarm && <FarmHeroBrand />}
+      <div ref={farmContainerRef} className="farm-viewport fixed inset-x-0 top-0 w-full overflow-hidden" style={{bottom:'var(--cwrite-footer-height)'}}>
+        {!isOtherFarm && onHome && <button type="button" onClick={onHome} className="farm-home-button fixed right-5 top-5 z-50 rounded-full border-2 border-[#b89759] bg-white/90 px-5 py-2 font-bold text-[#61472f] shadow-md hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-500">← Home</button>}
         {libraryEnabled && <LuminaLibrary key={currentUsername} username={currentUsername} open={libraryOpen} onClose={() => setLibraryOpen(false)} />}
         <style>{`
           @keyframes farm-breathe {
@@ -1566,86 +1508,12 @@ export default function UserProfilePage({
               )
             })}
 
-            {/* Tree growth record modal: only on own farm when a tree is clicked */}
-            {selectedTreeId != null && !isOtherFarm && (
-              <div
-                className="pointer-events-auto fixed inset-0 z-[100] flex items-center justify-center p-4"
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="tree-growth-dialog-title"
-              >
-                <div
-                  className="absolute inset-0 bg-black/40"
-                  onClick={() => setSelectedTreeId(null)}
-                  aria-hidden
-                />
-                <div
-                  className="relative w-full max-w-md max-h-[85vh] overflow-hidden rounded-3xl border-2 border-amber-200/80 bg-gradient-to-b from-amber-50/98 via-orange-50/98 to-yellow-50/98 shadow-2xl shadow-amber-200/30"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <div className="flex items-center justify-between gap-3 border-b border-amber-200/60 bg-white/50 px-5 py-4">
-                    <h2 id="tree-growth-dialog-title" className="text-lg font-bold text-amber-900 flex items-center gap-2">
-                      <span className="text-2xl" aria-hidden>🌱</span>
-                      {TREE_DIMENSION_NAMES[selectedTreeId] ?? `Tree ${selectedTreeId}`} Growth Record
-                    </h2>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedTreeId(null)}
-                      className="rounded-full p-2 text-amber-700 hover:bg-amber-200/60 focus:outline-none focus:ring-2 focus:ring-amber-400"
-                      aria-label="Close"
-                    >
-                      <span className="text-xl leading-none">×</span>
-                    </button>
-                  </div>
-                  <div className="overflow-y-auto p-4 space-y-4 max-h-[calc(85vh-4.5rem)]">
-                    <p className="rounded-xl bg-white/80 px-4 py-3 text-lg font-semibold text-amber-900">{farmValueMeaning(selectedTreeId)}</p>
-                    {(treeGrowthDetails?.[selectedTreeId] ?? []).length === 0 ? (
-                      <p className="text-amber-800/80 text-center py-6">This little tree has no growth records yet. Keep writing to water it!</p>
-                    ) : (
-                      [...(treeGrowthDetails?.[selectedTreeId] ?? [])]
-                        .sort((a, b) => b.timestamp - a.timestamp)
-                        .map((record, i) => (
-                          <div
-                            key={`${record.timestamp}-${i}`}
-                            className="rounded-2xl border border-amber-200/70 bg-white/80 p-4 shadow-sm"
-                          >
-                            <p className="font-semibold text-amber-900 mb-1 flex items-center gap-2">
-                              <span className="text-base">
-                                {record.workType === "story" ? "📖" : record.workType === "drama" ? "🎭" : record.workType === "review" ? "⭐" : "✉️"}
-                              </span>
-                              {record.workTitle}
-                            </p>
-                            {record.triggerSentence && (
-                              <>
-                                <p className="text-xs font-semibold text-amber-700 mt-2">Trigger sentence</p>
-                                <p className="text-sm text-amber-900 italic border-l-2 border-amber-300/70 pl-3 mt-1">
-                                  「{record.triggerSentence}」
-                                </p>
-                              </>
-                            )}
-                            {!record.triggerSentence && record.overallEvidence && (
-                              <>
-                                <p className="text-xs font-semibold text-amber-700 mt-2">Overall evidence</p>
-                                <p className="text-sm text-amber-900 border-l-2 border-amber-300/70 pl-3 mt-1 leading-relaxed">
-                                  {record.overallEvidence}
-                                </p>
-                              </>
-                            )}
-                            {record.reason && (
-                              <>
-                                <p className="text-xs font-semibold text-amber-700 mt-3">Why this shows {TREE_DIMENSION_NAMES[selectedTreeId] ?? "this value"}</p>
-                                <p className="text-sm text-amber-800/95 leading-relaxed mt-1">
-                                  {record.reason}
-                                </p>
-                              </>
-                            )}
-                          </div>
-                        ))
-                    )}
-                  </div>
-                </div>
-              </div>
-            )}
+            {selectedTreeId != null && !isOtherFarm && <FarmGrowthDialog
+              key={selectedTreeId}
+              treeId={selectedTreeId}
+              records={treeGrowthDetails?.[selectedTreeId] ?? []}
+              onClose={() => setSelectedTreeId(null)}
+            />}
 
             {/* Cagent: hover the bear to see “click”; Hello there stays visible otherwise */}
             <button
@@ -1666,7 +1534,7 @@ export default function UserProfilePage({
               aria-expanded={cagentBubbleOpen}
             />
 
-            {isOtherFarm && <div
+            {isOtherFarm && !christmasCagent && <div
               className="pointer-events-none absolute z-20"
               style={{
                 left: "49.7%",

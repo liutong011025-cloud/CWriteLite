@@ -10,6 +10,7 @@ const listeners = new Set<(message: Message) => void>();
 function publish(message: Message) {
   for (const fn of listeners) {
     try {
+      // Each observer owns a copy; recording must never mutate app requests or results.
       const copy = message.kind === 'event' && typeof message.payload === 'function'
         ? { ...message, payload: () => structuredClone((message.payload as () => Record<string, unknown>)()) }
         : structuredClone(message);

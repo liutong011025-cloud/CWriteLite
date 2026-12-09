@@ -1,0 +1,6 @@
+.studio-page .sketch-section[data-drawing-open] { padding: 10px; }
+.studio-page .sketch-section h2 small { font-size: .62em; font-weight: 700; color: #6a5e4b; }
+.studio-page .optional-sketch-copy { margin: 0 0 10px; line-height: 1.4; }
+.studio-page .optional-sketch-toggle { align-self: flex-start; min-height: 36px; font-size: 14px; }
+.studio-page .optional-sketch-panel { position: relative; padding-left: 35px; margin-top: 10px; }
+.studio-page .optional-sketch-panel .drawing-tools { top: 0; left: 0; width: 29px; }

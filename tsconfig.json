@@ -35,11 +35,22 @@
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts",
     ".next-production/types/**/*.ts",
-    ".next-production/dev/types/**/*.ts"
+    ".next-production/dev/types/**/*.ts",
+    ".next-inspiration-preview/types/**/*.ts",
+    ".next-inspiration-preview/dev/types/**/*.ts",
+    ".next-home-check/types/**/*.ts",
+    ".next-home-check/dev/types/**/*.ts",
+    ".next-interaction-preview/types/**/*.ts",
+    ".next-interaction-preview/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules",
     ".tool-cache",
-    ".next-sync-check"
+    ".next-sync-check",
+    "outputs",
+    "output",
+    "tmp",
+    "teacher-build-check",
+    "tests"
   ]
 }
