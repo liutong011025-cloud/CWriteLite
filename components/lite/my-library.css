@@ -131,3 +131,37 @@
 .track-4 i { background: #a0752a; }
 .library-progress-caption { margin: 0 0 12px; color: #6a563e; font-size: 13px; }
 .library-progress-comment { margin: 0 0 15px; padding: 8px 12px; background: #faecd4; border-inline-start: 3px solid #ba924e; }
+
+.my-library-book-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+.my-library-book-row .my-library-book { min-width: 0; align-items: center; }
+.my-library-book-row strong { min-width: 0; overflow-wrap: anywhere; }
+.my-library-book-row small { flex-shrink: 0; }
+.my-library-film-action,
+.my-library-film-back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid #839656;
+  border-radius: 10px;
+  background: #e8ecd6;
+  color: #384828;
+  font: inherit;
+  font-size: .875rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.my-library-film-action:hover,
+.my-library-film-back:hover { background: #d8e1be; }
+.my-library-film-back { margin-bottom: 12px; }
+
+@media (max-width: 430px) {
+  .my-library-book-row { grid-template-columns: 1fr; }
+  .my-library-film-action { justify-self: start; }
+}

@@ -5,6 +5,7 @@ import { Check, PencilLine, Sparkles, X } from 'lucide-react';
 import { MAX_TRACKED_CHANGES, REVIEW_BATCH_SIZE, reviewSentences, type ReviewSentence, type ReviewWork, type TrackedChange } from '@/lib/teacher-revision';
 import TeacherDramaWriting from './teacher-drama-writing';
 import TeacherFeedbackInput from './teacher-feedback-input';
+import StoryTheaterPanel from '@/components/lite/story-theater';
 
 type Work = ReviewWork & {id:string; title:string; status:string; updatedAt:string};
 type Proposal = TrackedChange & {decision:'pending'|'accepted'|'dismissed'};
@@ -117,6 +118,8 @@ export default function TeacherWorkReview({work}:{work:Work}){
             </article>;
           })}
         </div>}
+      {mode==='overview'&&work.status==='published'&&work.canvas?.writingType!=='drama'&&
+        <StoryTheaterPanel storyId={work.id} endpoint="/api/teacher-story-theater" hideWhenEmpty />}
     </section>
     <section aria-labelledby="teacher-feedback-title">
       <h2 id="teacher-feedback-title">Teacher feedback</h2>

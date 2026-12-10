@@ -179,6 +179,12 @@ export default function Page() {
         if (latest.current)
             await save(latest.current);
     } await queue.current; }
+    async function saveForStoryFilm() {
+        const current = latest.current;
+        if (!current || isDrama(current)) throw new Error('Open a story to make a short film.');
+        if (!pending.current && !saving.current && queuedSaves.current.has(current.id)) await save(current);
+        await flush();
+    }
     useEffect(() => { const listener = (e: BeforeUnloadEvent) => { if (pending.current || saveStatus === 'Saving…' || saveStatus.startsWith('Not saved')) {
         e.preventDefault();
         e.returnValue = '';
@@ -424,7 +430,7 @@ export default function Page() {
  {screen === 'canvas' && story && <StoryCanvasPage story={story} characters={characters} onChange={update} onContinue={() => void toStage('write')} onEvent={event}/>}
  {screen === 'mountain' && story && <Mountain story={story} onContinue={() => void toStage('write')}/>}
  {screen === 'write' && story && <WritingPage onBeforeCheck={flush} key={story.id} story={story} onChange={update} onCanvas={() => void toStage('canvas')} onFinish={() => void toStage('finish')} onEvent={event}/>}
- {screen === 'finish' && story && <FinishPage story={story} onChange={update} onBack={() => void toStage('write')} onPublish={publish} publishing={publishing}/>}
+ {screen === 'finish' && story && <FinishPage story={story} onChange={update} onBack={() => void toStage('write')} onPublish={publish} onSaveForFilm={saveForStoryFilm} publishing={publishing}/>}
  {screen === 'stories' && <><WoodTitle>My Writing Board</WoodTitle><p className="page-intro">Every adventure leaves a little piece of you.</p><div className="stories-grid">{stories.map(s => <button className="cream-panel story-tile" key={s.id} onClick={() => openStory(s)}><div className="story-tile-art">{s.characterSnapshots[0]?.imageUrl ? <img src={s.characterSnapshots[0].imageUrl} alt=""/> : <BookOpen size={45}/>}</div><span className={`story-status ${s.status}`}>{s.status === 'published' ? 'On my map' : 'In progress'}</span><h2>{s.title}</h2><p>{s.content.slice(0, 120) || 'A new adventure is taking shape…'}</p><small>{new Date(s.updatedAt).toLocaleDateString()} · {isDrama(s)?`${s.canvas.drama?.scenes.length||0} scenes · Drama`:`${s.sections.filter(x => x.trim()).length}/5 sections · Story`}</small><b>{s.status === 'published' ? `Read ${writingType(s)}` : 'Continue writing'} →</b></button>)}<button className="new-story-tile" onClick={() => void go('map')}><Plus size={40}/>Start New Writing</button></div></>}
  {screen === 'characters' && pack && <Modal title="Character Idea Pack" wide onClose={() => setPack(false)}><p className="pack-instructions">Choose your characters, then confirm. Scroll sideways to see more cards.</p><div className="pack-cards character-pack-scroll" ref={packScroller}>{packDeck.map(c=><CharacterPackCard key={c.id} character={c} selected={packChosen.includes(c.id)} onClick={()=>togglePack(c.id)} onDelete={()=>setConfirmDelete(c)}/>)}</div>{packDeck.length>1&&<div className="pack-scroll-actions"><button type="button" className="outline-button" aria-label="Scroll characters left" onClick={()=>packScroller.current?.scrollBy({left:-250,behavior:"smooth"})}><ArrowLeft size={18}/></button><span>More characters</span><button type="button" className="outline-button" aria-label="Scroll characters right" onClick={()=>packScroller.current?.scrollBy({left:250,behavior:"smooth"})}><ChevronRight size={18}/></button></div>}{!packDeck.length&&<p>Your saved characters will appear here. Create a character to begin.</p>}<div className="pack-confirm-actions"><button className="outline-button" onClick={()=>setPack(false)}>Cancel</button><button className="purple-button" onClick={confirmPack}><Check size={17}/>Confirm characters</button></div></Modal>}
 
