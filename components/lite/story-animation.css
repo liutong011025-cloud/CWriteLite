@@ -201,8 +201,10 @@
 .story-animation .story-animation-controls button:disabled { opacity: .43; cursor: default; }
 .story-animation .story-animation-controls .story-animation-play { background: #38624d; color: #fffaf0; min-width: 80px; border-color: #38624d; }
 .story-animation .story-animation-controls .story-animation-play:hover { background: #2b503e; }
+.story-animation .story-animation-controls .story-animation-narration[aria-pressed='true'] { background: #e4ecdd; border-color: #8eaa8b; }
 
 .story-animation-count { margin-left: .35rem; color: #665744; font-size: .78rem; font-weight: 700; }
+.story-animation .story-animation-audio-status { margin: 0; padding: 0 .75rem .65rem; color: #665744; font-size: .82rem; text-align: center; }
 
 @keyframes story-animation-pan {
   from { transform: scale(1.015) translateX(-.4%); }

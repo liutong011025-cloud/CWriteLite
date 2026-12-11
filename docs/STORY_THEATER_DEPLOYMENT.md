@@ -7,6 +7,7 @@ The Story Theater v3 pipeline transforms student-authored **stories, Mindmaps, c
 - In **Writing Studio → Story → Finish**, **Play Story Animation** saves the latest draft before opening the browser player.
 - In **My Bookshelf → My Writing**, use **Play animation** next to a finished story. The teacher's work review offers the player for published stories.
 - The player uses saved writing and illustrated assets. Playback runs in the browser with the student's own sections as captions.
+- Read aloud uses a compatible device voice when available and falls back to the bundled English Pico TTS voice. Speech is produced on the device, and the player advances after each caption is spoken. If speech playback is unavailable, captions and visual playback continue.
 
 The following guide covers the separate **MP4 export pipeline**.
 

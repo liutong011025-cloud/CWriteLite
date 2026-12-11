@@ -1,9 +1,10 @@
 'use client';
 
-import { ArrowLeft, ArrowRight, Boxes, Clapperboard, Pause, Play, RotateCcw, UserRound } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Boxes, Clapperboard, Pause, Play, RotateCcw, UserRound, Volume2, VolumeX } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { adventureTopic } from '@/lib/adventure-topics';
 import { STAGES, type CanvasNode, type Character, type StoryCanvas } from '@/lib/types';
+import { useStoryNarration } from './use-story-narration';
 import './story-animation.css';
 
 export type AnimatedStory = {
@@ -175,18 +176,32 @@ export default function StoryAnimation({ story, autoPlay = false }: { story: Ani
   const [playing, setPlaying] = useState(false);
   const [ended, setEnded] = useState(false);
   const [round, setRound] = useState(0);
+  const [readAloud, setReadAloud] = useState(true);
+  const { state: narration, read, pause, reset } = useStoryNarration();
   const remaining = useRef<{ panel: StoryPanel; round: number; milliseconds: number } | null>(null);
   const cursor = Math.min(step, Math.max(0, panels.length - 1));
   const panel = panels[cursor];
+  const panelKey = `${round}:${cursor}`;
+  const narrationPhase = narration?.key === panelKey ? narration.phase : undefined;
 
   useEffect(() => {
     if (autoPlay && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) setPlaying(true);
   }, [autoPlay]);
 
   useEffect(() => {
+    if (readAloud && playing && panel) read(panelKey, panel.caption);
+  }, [panel, panelKey, playing, read, readAloud]);
+
+  useEffect(() => {
+    if (readAloud && narrationPhase === 'needs-play') setPlaying(false);
+  }, [narrationPhase, readAloud]);
+
+  useEffect(() => {
     if (!playing || !panel) return;
+    if (readAloud && narrationPhase !== 'complete' && narrationPhase !== 'unavailable') return;
     const position = remaining.current;
-    const milliseconds = position?.panel === panel && position.round === round ? position.milliseconds : panel.duration;
+    const matchesPanel = position?.panel === panel && position.round === round;
+    const milliseconds = matchesPanel ? position.milliseconds : (readAloud && narrationPhase === 'complete' ? 800 : panel.duration);
     const start = performance.now();
     let elapsed = false;
     const timer = window.setTimeout(() => {
@@ -202,16 +217,20 @@ export default function StoryAnimation({ story, autoPlay = false }: { story: Ani
       window.clearTimeout(timer);
       if (!elapsed) remaining.current = { panel, round, milliseconds: Math.max(0, milliseconds - (performance.now() - start)) };
     };
-  }, [cursor, panel, panels.length, playing, round]);
+  }, [cursor, narrationPhase, panel, panels.length, playing, readAloud, round]);
 
   function goTo(index: number) {
     if (index < 0 || index >= panels.length || index === cursor) return;
     remaining.current = null;
+    reset();
+    if (playing && readAloud) read(`${round}:${index}`, panels[index].caption, true);
     setStep(index);
     setEnded(false);
   }
 
   function replay() {
+    reset();
+    if (readAloud) read(`${round + 1}:0`, panels[0].caption, true);
     setStep(0);
     setRound(value => value + 1);
     setEnded(false);
@@ -219,8 +238,21 @@ export default function StoryAnimation({ story, autoPlay = false }: { story: Ani
   }
 
   function togglePlayback() {
-    if (ended) replay();
-    else setPlaying(value => !value);
+    if (ended) {
+      replay();
+    } else if (playing) {
+      pause();
+      setPlaying(false);
+    } else {
+      if (readAloud) read(panelKey, panel.caption, true);
+      setPlaying(true);
+    }
+  }
+
+  function toggleNarration() {
+    if (readAloud) reset();
+    else if (playing) read(panelKey, panel.caption, true);
+    setReadAloud(!readAloud);
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
@@ -241,7 +273,7 @@ export default function StoryAnimation({ story, autoPlay = false }: { story: Ani
         {panel.cast.map((actor, index) => <StageCharacter key={actor.id} actor={actor} left={actorPositions[panel.cast.length - 1][index]} />)}
       </div>
     </div>
-    <div className="story-animation-caption" aria-live="polite" aria-atomic="true"><p>{panel.caption}</p></div>
+    <div className="story-animation-caption" aria-live={readAloud && narrationPhase === 'reading' ? 'off' : 'polite'} aria-atomic="true"><p>{panel.caption}</p></div>
     <div className="story-animation-controls">
       <button type="button" aria-label="Previous panel" aria-keyshortcuts="ArrowLeft" title="Previous panel" disabled={cursor === 0} onClick={() => goTo(cursor - 1)}><ArrowLeft size={18} aria-hidden="true" /></button>
       <button type="button" className="story-animation-play" onClick={togglePlayback}>
@@ -250,7 +282,13 @@ export default function StoryAnimation({ story, autoPlay = false }: { story: Ani
       </button>
       <button type="button" aria-label="Next panel" aria-keyshortcuts="ArrowRight" title="Next panel" disabled={cursor === panels.length - 1} onClick={() => goTo(cursor + 1)}><ArrowRight size={18} aria-hidden="true" /></button>
       {!ended && cursor > 0 && <button type="button" aria-label="Replay story" title="Replay story" onClick={replay}><RotateCcw size={17} aria-hidden="true" /></button>}
+      <button type="button" aria-pressed={readAloud} className="story-animation-narration" onClick={toggleNarration}>
+        {readAloud ? <Volume2 size={17} aria-hidden="true" /> : <VolumeX size={17} aria-hidden="true" />}
+        Read aloud
+      </button>
       <span className="story-animation-count">Scene {panel.sceneNumber} of {parts.length}</span>
     </div>
+    {readAloud && narrationPhase === 'needs-play' && <p className="story-animation-audio-status" role="status">Press Play to hear the story.</p>}
+    {readAloud && narrationPhase === 'unavailable' && <p className="story-animation-audio-status" role="status">Read aloud is unavailable on this device. You can follow the captions.</p>}
   </div>;
 }

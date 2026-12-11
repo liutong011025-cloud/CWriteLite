@@ -1,0 +1,13 @@
+English story narration uses SVOX Pico, copyright (C) 2008-2009 SVOX AG,
+and the Echogarden WebAssembly port (svoxpico-wasm 0.2.0). The runtime and
+British English voice resources are distributed under the Apache License,
+Version 2.0. See LICENSE in this directory for the license terms.
+
+The runtime files svoxpico.js and svoxpico.wasm are unchanged from:
+https://registry.npmjs.org/@echogarden/svoxpico-wasm/-/svoxpico-wasm-0.2.0.tgz
+Source: https://github.com/echogarden-project/svoxpico-wasm
+
+The voice files en-GB_ta.bin and en-GB_kh0_sg.bin are unchanged from the
+Android Open Source Project's external/svox source at f42e35b4f9c9e9bd1c8f2c0a50de486b153e70f4:
+https://android.googlesource.com/platform/external/svox/+/f42e35b4f9c9e9bd1c8f2c0a50de486b153e70f4/pico/lang/
+Voice resource licensing: https://github.com/echogarden-project/echogarden/blob/main/docs/Licenses.md
