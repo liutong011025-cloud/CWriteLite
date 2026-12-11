@@ -1,0 +1,241 @@
+.story-animation {
+  overflow: hidden;
+  min-width: 0;
+  border: 1px solid #d4bea0;
+  border-radius: 16px;
+  background: #fffaf0;
+  color: #35483b;
+}
+
+.story-animation-stage {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: 170px;
+  aspect-ratio: 16 / 9;
+  background: #526653 url('/storybook-forest.webp') center / cover no-repeat;
+}
+
+.story-animation-scenery,
+.story-animation-vignette,
+.story-animation-figures {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.story-animation-scenery {
+  object-fit: cover;
+  object-position: 50% 54%;
+  animation: story-animation-pan 14s ease-in-out infinite alternate;
+}
+
+.story-animation-vignette {
+  background: linear-gradient(180deg, #1b30215c 0%, transparent 31% 65%, #172c2670 100%);
+  pointer-events: none;
+}
+
+.story-animation-scene {
+  position: absolute;
+  z-index: 2;
+  top: .75rem;
+  left: .75rem;
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  max-width: calc(100% - 1.5rem);
+  padding: .33rem .62rem;
+  border: 1px solid #f2e6c584;
+  border-radius: .48rem;
+  background: #24372de8;
+  color: #fff8e8;
+  font-size: .78rem;
+  font-weight: 750;
+  line-height: 1.3;
+}
+
+.story-animation-scene svg { flex: none; }
+
+.story-animation-actor,
+.story-animation-prop {
+  position: absolute;
+  bottom: 10%;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: .25rem;
+  width: 25%;
+  height: 64%;
+  margin: 0;
+  transform: translateX(-50%);
+}
+
+.story-animation-character {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  width: 90%;
+  aspect-ratio: 4 / 5;
+  max-height: 82%;
+  border: 2px solid #eedbbc;
+  border-radius: 26% 26% 18% 18%;
+  background: #fff1d4;
+  box-shadow: 0 5px 13px #16231f66;
+  animation: story-animation-breathe 3.9s ease-in-out infinite alternate;
+  transform-origin: 50% 92%;
+}
+
+.story-animation-character img,
+.story-animation-object img { width: 100%; height: 100%; object-fit: cover; }
+.story-animation-character svg,
+.story-animation-object svg { width: 43%; height: 43%; color: #79583a; }
+
+.story-animation-sprite {
+  width: 100%;
+  aspect-ratio: unset;
+  border: none;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  filter: drop-shadow(0 6px 5px #1c2b245e);
+}
+
+.story-animation-sprite img { object-fit: contain; object-position: center bottom; }
+
+.story-animation-stage[data-action='travel'] .story-animation-character {
+  animation-name: story-animation-travel;
+  animation-duration: 3.8s;
+}
+
+.story-animation-actor:nth-last-child(2) .story-animation-character { animation-delay: -.6s; }
+.story-animation-actor:nth-last-child(3) .story-animation-character { animation-delay: -1.25s; }
+
+.story-animation-prop { bottom: 7%; width: 18%; height: 33%; }
+
+.story-animation-object {
+  display: grid;
+  place-items: center;
+  width: 83%;
+  aspect-ratio: 1;
+  overflow: hidden;
+  max-height: 78%;
+  border: 1px solid #fff2d8c0;
+  border-radius: 30%;
+  background: #f7edc9cf;
+  animation: story-animation-float 3.6s ease-in-out infinite alternate;
+}
+
+.story-animation-object img { object-fit: contain; }
+.story-animation-prop:nth-child(even) .story-animation-object { animation-delay: -.9s; }
+
+.story-animation-actor figcaption,
+.story-animation-prop figcaption {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  padding: .16rem .38rem;
+  border-radius: .32rem;
+  background: #21372ded;
+  color: #fff7e6;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: clamp(.6rem, 1.8vw, .8rem);
+  font-weight: 750;
+  line-height: 1.2;
+}
+
+.story-animation-stage[data-playing='false'] :is(.story-animation-scenery, .story-animation-character, .story-animation-object) {
+  animation-play-state: paused;
+}
+
+.story-animation-caption {
+  display: grid;
+  align-items: center;
+  min-height: 4.9rem;
+  padding: .7rem 1rem;
+  border-bottom: 1px solid #e9dcc5;
+  background: #fffdf6;
+}
+
+.story-animation .story-animation-caption p {
+  margin: 0;
+  color: #2e3d32;
+  overflow-wrap: anywhere;
+  font-size: clamp(.95rem, 1.85vw, 1.14rem);
+  line-height: 1.6;
+}
+
+.story-animation-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: .38rem;
+  padding: .55rem .65rem;
+}
+
+.story-animation .story-animation-controls button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .3rem;
+  width: auto;
+  min-width: 41px;
+  min-height: 42px;
+  padding: .3rem .55rem;
+  border: 1px solid #d2bc98;
+  border-radius: .54rem;
+  background: #fffdf6;
+  color: #385044;
+  font: inherit;
+  font-size: .9rem;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.story-animation .story-animation-controls button:hover:not(:disabled) { background: #f4e5c9; }
+.story-animation .story-animation-controls button:focus-visible { outline: 2px solid #5f7f50; outline-offset: 2px; }
+.story-animation .story-animation-controls button:disabled { opacity: .43; cursor: default; }
+.story-animation .story-animation-controls .story-animation-play { background: #38624d; color: #fffaf0; min-width: 80px; border-color: #38624d; }
+.story-animation .story-animation-controls .story-animation-play:hover { background: #2b503e; }
+
+.story-animation-count { margin-left: .35rem; color: #665744; font-size: .78rem; font-weight: 700; }
+
+@keyframes story-animation-pan {
+  from { transform: scale(1.015) translateX(-.4%); }
+  to { transform: scale(1.10) translateX(1.5%); }
+}
+
+@keyframes story-animation-breathe {
+  from { transform: translateY(0) rotate(-1deg); }
+  to { transform: translateY(-4%) rotate(1.5deg); }
+}
+
+@keyframes story-animation-travel {
+  0% { transform: translateX(-13%) translateY(0) rotate(-3deg); }
+  55% { transform: translateX(0) translateY(-6%) rotate(1deg); }
+  100% { transform: translateX(12%) translateY(-1%) rotate(3deg); }
+}
+
+@keyframes story-animation-float {
+  from { transform: translateY(0) rotate(-4deg); }
+  to { transform: translateY(-11%) rotate(4deg); }
+}
+
+@media (max-width: 420px) {
+  .story-animation-stage { min-height: 145px; }
+  .story-animation-scene { top: .45rem; left: .45rem; }
+  .story-animation-caption { padding: .58rem .65rem; }
+  .story-animation-count { margin-left: .17rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .story-animation-scenery,
+  .story-animation-character,
+  .story-animation-object { animation: none !important; }
+}
+
+@media print { .story-animation { display: none; } }

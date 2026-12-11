@@ -2,12 +2,13 @@
 
 The Story Theater v3 pipeline transforms student-authored **stories, Mindmaps, character illustrations, and optional Drama scenes** in CWriteLite into multi-style animated short films (H.264/AAC MP4 + 8-panel preview contact sheet). It runs on **CPU-only classroom or cloud servers** without requiring a GPU and integrates with CWriteLite without any Prisma schema migrations.
 
-## Story film workflow
+## Browser story animation
 
-- In **Writing Studio → Story → Finish**, **Make a Short Film** saves the latest draft before queuing a render.
-- In **My Bookshelf → My Writing**, open **Check film** or **Watch film** next to the original story. The worker continues queued jobs while the student is away.
-- In the teacher's work review, playback is read-only and requires a teacher session. The short film must match the student's currently published story. Draft and earlier-version films stay in the student's own bookshelf.
-- The website sends a generic author credit to the worker. The website must be connected to a separately hosted render service before users can generate films.
+- In **Writing Studio → Story → Finish**, **Play Story Animation** saves the latest draft before opening the browser player.
+- In **My Bookshelf → My Writing**, use **Play animation** next to a finished story. The teacher's work review offers the player for published stories.
+- The player uses saved writing and illustrated assets. Playback runs in the browser with the student's own sections as captions.
+
+The following guide covers the separate **MP4 export pipeline**.
 
 ---
 

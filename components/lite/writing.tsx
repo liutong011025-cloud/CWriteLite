@@ -1,26 +1,53 @@
 'use client';
-import {ChevronRight, Download, Printer, Map} from 'lucide-react';
+import {ChevronRight, Download, Printer, Map, Play, X} from 'lucide-react';
+import {useEffect, useRef, useState} from 'react';
 import ReactMarkdown from 'react-markdown';
 import type {Story} from '@/lib/types';
 import {STAGES, QUESTIONS} from '@/lib/types';
 import {Bear, WoodTitle} from './common';
-import StoryTheaterPanel from './story-theater';
+import StoryAnimation, {isPlayableStory} from './story-animation';
+import './story-animation-dialog.css';
 export {default as WritingPage} from './story-writing-page';
 export function Mountain({ story, onContinue }: {
     story: Story;
     onContinue: () => void;
 }) { return <div className="mountain-page"><WoodTitle>Your story mountain</WoodTitle><p className="page-intro">A little climb. A big adventure. Plan what happens along the way.</p><div className="mountain-card cream-panel"><svg viewBox="0 0 1000 325" className="mountain-illustration" role="img" aria-label="Freytag story mountain with five stages"><defs><linearGradient id="mountain-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#a1b279" stopOpacity=".3"/><stop offset="1" stopColor="#a1b279" stopOpacity=".03"/></linearGradient></defs><path d="M80 278L285 175L500 42L715 175L920 278Z" fill="url(#mountain-fill)"/><path d="M80 278L285 175L500 42L715 175L920 278" stroke="#778d4f" strokeWidth="6" strokeLinejoin="round" fill="none"/>{[[80, 278], [285, 175], [500, 42], [715, 175], [920, 278]].map(([x, y], i) => <g key={i}><circle cx={x} cy={y} r="18" fill={story.sections[i] ? '#8fa755' : '#fffaf0'} stroke="#75864f" strokeWidth="3"/><text x={x} y={y + 6} textAnchor="middle" fontSize="17" fill={story.sections[i] ? 'white' : '#75864f'}>{i + 1}</text></g>)}</svg><div className="mountain-stages">{STAGES.map((name, i) => <div key={name}><b>{i + 1} · {name}</b><p>{QUESTIONS[i]}</p></div>)}</div></div><div className="mountain-bottom"><Bear pose="Cagentsleep.webp" responsePose="cagent-thinking.webp" variant="review" hints={["How does the ending follow the choice?","Which detail makes your story clearer?"]} message="Your cards have ideas. Now turn them into your own story!"/><button className="purple-button" onClick={onContinue}>Let’s start writing<ChevronRight size={18}/></button></div></div>; }
-export function FinishPage({ story, onChange, onBack, onPublish, onSaveForFilm, publishing }: {
+export function FinishPage({ story, onChange, onBack, onPublish, onSaveForAnimation, publishing }: {
     story: Story;
     onChange: (s: Story) => void;
     onBack: () => void;
     onPublish: () => void;
-    onSaveForFilm: () => Promise<void>;
+    onSaveForAnimation: () => Promise<Story>;
     publishing: boolean;
 }) {
 
     function download() { const blob = new Blob([story.title + '\n\n' + story.sections.join('\n\n')], { type: 'text/plain;charset=utf-8' }), url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = story.title.replace(/[^a-z0-9]/gi, '_') + '.txt'; a.click(); URL.revokeObjectURL(url); }
-    const hasStoryText = Boolean(story.title.trim() && story.sections.some(section => section.trim()));
+    const [animationStory, setAnimationStory] = useState<Story | null>(null);
+    const [savingAnimation, setSavingAnimation] = useState(false);
+    const [animationError, setAnimationError] = useState('');
+    const animationBusy = useRef(false);
+    const animationDialog = useRef<HTMLDialogElement>(null);
+    const animationButton = useRef<HTMLButtonElement>(null);
+
+    useEffect(() => {
+        const dialog = animationDialog.current;
+        if (animationStory && dialog && !dialog.open) dialog.showModal();
+    }, [animationStory]);
+
+    async function openAnimation() {
+        if (animationBusy.current || publishing || !isPlayableStory(story)) return;
+        animationBusy.current = true;
+        setSavingAnimation(true);
+        setAnimationError('');
+        try {
+            setAnimationStory(await onSaveForAnimation());
+        } catch {
+            setAnimationError('Your story could not be saved. Please try again.');
+        } finally {
+            animationBusy.current = false;
+            setSavingAnimation(false);
+        }
+    }
 
     return <div className="finish-page">
         <WoodTitle>Your story, ready to share</WoodTitle>
@@ -49,7 +76,11 @@ export function FinishPage({ story, onChange, onBack, onPublish, onSaveForFilm, 
                     <p>Which part are you proudest of?</p>
                     <button type="button" className="outline-button" onClick={download}><Download size={16}/>Download story</button>
                     <button type="button" className="outline-button" onClick={() => window.print()}><Printer size={16}/>Print story</button>
-                    <StoryTheaterPanel key={story.id} storyId={story.id} beforeGenerate={onSaveForFilm} canGenerate={!publishing && hasStoryText}/>
+                    <button ref={animationButton} type="button" className="outline-button" onClick={() => void openAnimation()}
+                        disabled={publishing || savingAnimation || !isPlayableStory(story)}>
+                        <Play size={16} aria-hidden="true"/>{savingAnimation ? 'Saving your story…' : 'Play Story Animation'}
+                    </button>
+                    {animationError && <p className="error-text" role="alert">{animationError}</p>}
                     <button type="button" className="text-button" onClick={onBack}>← Keep editing</button>
                     <button type="button" className="purple-button" disabled={publishing || !story.title.trim() || !story.sections.every(s => s.trim())} onClick={onPublish}>
                         <Map size={17}/>{publishing ? 'Saving your adventure…' : 'Save to My Writing Map'}
@@ -57,5 +88,18 @@ export function FinishPage({ story, onChange, onBack, onPublish, onSaveForFilm, 
                 </section>
             </aside>
         </div>
+        {animationStory && <dialog ref={animationDialog} className="finish-animation-dialog"
+            aria-labelledby="finish-animation-title"
+            onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close(); }}
+            onClose={() => { setAnimationStory(null); animationButton.current?.focus(); }}>
+            <div className="finish-animation-dialog-panel">
+                <header>
+                    <h2 id="finish-animation-title">{animationStory.title.trim() || 'Story animation'}</h2>
+                    <button type="button" className="icon-button" aria-label="Close story animation"
+                        onClick={() => animationDialog.current?.close()}><X size={21} aria-hidden="true"/></button>
+                </header>
+                <StoryAnimation story={animationStory} autoPlay/>
+            </div>
+        </dialog>}
     </div>;
 }

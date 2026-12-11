@@ -1,0 +1,31 @@
+.finish-animation-dialog {
+    position: fixed;
+    width: min(900px, calc(100vw - 24px));
+    max-height: min(90dvh, 900px);
+    margin: auto;
+    padding: 0;
+    overflow: auto;
+    border: 2px solid #b99a61;
+    border-radius: 18px;
+    background: #fff9ea;
+    color: #473420;
+}
+
+.finish-animation-dialog::backdrop { background: rgb(38 29 19 / 66%); }
+
+.finish-animation-dialog-panel { padding: clamp(12px, 2.5vw, 24px); }
+
+.finish-animation-dialog-panel > header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.finish-animation-dialog-panel h2 { font-size: clamp(18px, 3vw, 26px); overflow-wrap: anywhere; }
+.finish-animation-dialog-panel .icon-button { flex: none; }
+
+@media print {
+    .finish-animation-dialog { display: none !important; }
+}

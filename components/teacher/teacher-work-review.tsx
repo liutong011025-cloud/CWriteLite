@@ -5,13 +5,14 @@ import { Check, PencilLine, Sparkles, X } from 'lucide-react';
 import { MAX_TRACKED_CHANGES, REVIEW_BATCH_SIZE, reviewSentences, type ReviewSentence, type ReviewWork, type TrackedChange } from '@/lib/teacher-revision';
 import TeacherDramaWriting from './teacher-drama-writing';
 import TeacherFeedbackInput from './teacher-feedback-input';
-import StoryTheaterPanel from '@/components/lite/story-theater';
+import StoryAnimation, { isPlayableStory } from '@/components/lite/story-animation';
 
 type Work = ReviewWork & {id:string; title:string; status:string; updatedAt:string};
 type Proposal = TrackedChange & {decision:'pending'|'accepted'|'dismissed'};
 
 export default function TeacherWorkReview({work}:{work:Work}){
   const [mode,setMode]=useState<'overview'|'track'>('overview');
+  const [animationOpen, setAnimationOpen] = useState(false);
   const [proposals,setProposals]=useState<Record<string,Proposal>>({});
   const [recommendation,setRecommendation]=useState('');
   const [feedback,setFeedback]=useState('');
@@ -118,8 +119,16 @@ export default function TeacherWorkReview({work}:{work:Work}){
             </article>;
           })}
         </div>}
-      {mode==='overview'&&work.status==='published'&&work.canvas?.writingType!=='drama'&&
-        <StoryTheaterPanel storyId={work.id} endpoint="/api/teacher-story-theater" hideWhenEmpty />}
+      {mode === 'overview' && work.status === 'published' && isPlayableStory(work) &&
+        <div>
+          <div className="teacher-tabs">
+            <button type="button" aria-expanded={animationOpen} aria-controls={animationOpen ? 'teacher-story-animation' : undefined}
+              onClick={() => setAnimationOpen(open => !open)}>
+              {animationOpen ? 'Hide animation' : 'Play animation'}
+            </button>
+          </div>
+          {animationOpen && <div id="teacher-story-animation"><StoryAnimation story={work} autoPlay /></div>}
+        </div>}
     </section>
     <section aria-labelledby="teacher-feedback-title">
       <h2 id="teacher-feedback-title">Teacher feedback</h2>
