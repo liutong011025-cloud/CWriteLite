@@ -48,7 +48,7 @@ const games = [
     id: 'river-crossing',
     name: arcadeCardPacks['river-crossing'].title,
     topic: arcadeCardPacks['river-crossing'].topic,
-    description: 'Hop across floating logs to find “What if?” cards. Change one thing about a place or event, then imagine what happens next.',
+    description: 'Hop across the logs with Cagent. Collect a writing idea or a magical object and see how it could change your story.',
     color: '#9adbea',
     action: 'paddle',
     position: [42.7, 23.0, 14.6, 37.3],
@@ -88,7 +88,7 @@ const doorSoundIds = games.map(game => game.id)
 const gameArtwork = {
   'phrase-adventure': ['phrase-adventure', 'phrase-cagent-run', 'phrase-cagent-jump'],
   'word-maze': ['maze-garden', 'maze-seaside', 'maze-lantern', 'maze-stars'],
-  'river-crossing': ['river-crossing', 'river-cagent'],
+  'river-crossing': ['cover', 'wordmark'],
   'star-rescue': ['star-rescue', 'star-cagent'],
   'bubble-pop': ['bubble-pop'],
 } as const satisfies Record<GameId, readonly string[]>
@@ -190,7 +190,8 @@ export default function IdeaPlayground({ navigation, onBack, onMaze, onPhrase, o
     warmedGames.current.add(selected)
     for (const key of gameArtwork[selected]) {
       const image = new Image()
-      image.src = `${artwork}/game-scenes/${key}.webp`
+      const folder = selected === 'river-crossing' ? 'river' : 'game-scenes'
+      image.src = `${artwork}/${folder}/${key}.webp`
     }
   }, [selected])
 

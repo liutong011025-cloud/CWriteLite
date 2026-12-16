@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { NextResponse } from 'next/server';
-import { arcadeCardPacks, arcadeCards, arcadePhraseCards, arcadeProgressVersion, type ArcadeGameId } from '@/lib/arcade-cards';
+import { arcadeCardPacks, arcadeCards, arcadePhraseCards, arcadeProgressVersion, earlierRiverLevels, type ArcadeGameId } from '@/lib/arcade-cards';
 import { arcadeGameIds, mazeCardPacks, mazeCards, type ArcadeUnlockedLevels } from '@/lib/backpack-cards';
 import { databaseUnavailable } from '@/lib/database-error';
 import { prisma } from '@/lib/prisma';
@@ -105,9 +105,12 @@ export async function POST(request: Request) {
                 level.some(card => card.id === cardId),
             ));
             const phraseCard = arcadePhraseCards.some(card => card.id === cardId);
-            if (mazeLevel < 0 && !arcadeGame && !phraseCard) return json({ error: 'This card could not be found.' }, 400);
+            // Students may still have a crossing in progress in a tab opened before the update.
+            const earlierLevel = earlierRiverLevels.findIndex(cards => cards.some(card => card.id === cardId));
+            if (mazeLevel < 0 && !arcadeGame && !phraseCard && earlierLevel < 0) return json({ error: 'This card could not be found.' }, 400);
 
             const state = await backpackState(user.id);
+            if (earlierLevel > state.arcadeUnlockedLevels['river-crossing']) return json({ error: 'Finish the previous level first.' }, 403);
             if (mazeLevel > state.unlockedLevel) return json({ error: 'Finish the previous maze first.' }, 403);
             if (arcadeGame) {
                 const level = arcadeCardPacks[arcadeGame].levels.findIndex(cards => cards.some(card => card.id === cardId));
@@ -139,7 +142,8 @@ export async function POST(request: Request) {
             }
             const state = await backpackState(user.id);
             if (level > state.arcadeUnlockedLevels[game]) return json({ error: 'Finish the previous level first.' }, 403);
-            if (!arcadeCardPacks[game].levels[level].every(card => state.collectedIds.includes(card.id))) {
+            const completedEarlierRiver = game === 'river-crossing' && earlierRiverLevels[level].every(card => state.collectedIds.includes(card.id));
+            if (!completedEarlierRiver && !arcadeCardPacks[game].levels[level].every(card => state.collectedIds.includes(card.id))) {
                 return json({ error: 'Collect every card in this level before finishing.' }, 409);
             }
             await recordEvent(user.id, arcadeCompletionId(user.id, game, level), ARCADE_COMPLETION_EVENT, { game, level, version: arcadeProgressVersion[game] });

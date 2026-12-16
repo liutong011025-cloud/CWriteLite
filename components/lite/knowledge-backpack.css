@@ -205,6 +205,28 @@
   object-fit: contain;
 }
 
+.backpack-river-card {
+  display: grid;
+  place-items: center;
+  gap: 8px;
+  width: 100%;
+  color: #36634b;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.backpack-river-card img {
+  width: min(86%, 220px);
+  height: auto;
+  aspect-ratio: 5 / 7;
+  border-radius: 8%;
+  box-shadow: 0 4px 10px #17284435;
+  transition: transform .2s ease;
+}
+
+.backpack-river-card:hover img { transform: translateY(-3px); }
+
 .knowledge-backpack-kind {
   display: inline-flex;
   align-items: center;

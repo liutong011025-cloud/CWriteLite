@@ -1,0 +1,219 @@
+.river-ui{box-sizing:border-box;color:#fff6d8;font:700 17px Nunito,'Segoe UI',sans-serif}
+.river-ui button{color:inherit;font:inherit;border:none;cursor:pointer;background:none;padding:0;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.river-ui button:disabled{opacity:.6;cursor:default}
+.river-ui button:focus-visible{outline:3px solid #fff8be;outline-offset:4px}
+.river-ui :is(h1,h2,p){margin:0}
+.river-ui img{display:block;width:100%;user-select:none}
+.river-ui .gold,.river-ui .river-dark,.river-ui .circle{display:inline-flex;align-items:center;justify-content:center;gap:10px;line-height:1.15;transition:transform .2s,filter .2s}
+.river-ui .gold{border-radius:17px;background:linear-gradient(180deg,#fff6b8,#ffdb74 56%,#f8bb45);border:2px solid #ffe8a1;box-shadow:inset 0 0 0 1px #c0802d,0 3px #905220,0 5px #4d2b18,0 7px 22px #001220aa;padding:.72em 1.5em;color:#4b3216;font-size:clamp(19px,1.44vw,24px);font-weight:800}
+.river-ui .river-dark,.river-ui .circle{background:#092f38e6;color:#fff4cf;border:1px solid #ffeab58a;border-radius:50%;width:45px;height:45px}
+.river-ui .river-dark{width:auto;border-radius:14px;padding:0 15px}
+.river-ui .gold:hover,.river-ui .river-dark:hover,.river-ui .circle:hover{filter:brightness(1.09);transform:translateY(-2px)}
+.river-ui .gold:active,.river-ui .circle:active,.river-ui .river-dark:active{transform:translateY(2px)}
+.river-ui .spread{
+  --face-width:min(39cqw,50cqh,483px);
+  --ink:#193f3a;--accent:#286653;--paper:#fff9e9;--edge:#dcb675;
+  flex:none;display:grid;align-items:center;justify-items:center;
+  grid-template-columns:var(--face-width) min(43cqw,484px);
+  gap:clamp(14px,3cqh,29px) clamp(22px,4cqw,62px);
+  padding:22px 0;max-width:100%;text-align:left
+}
+.river-ui .spread.item{--ink:#282b50;--accent:#51478b;--paper:#fcf9f3;--edge:#bbafd9}
+.river-ui .card-stage{display:grid;place-items:center;width:100%;filter:drop-shadow(0 14px 16px #00122287)}
+.river-ui .inspect{display:block;perspective:1500px;aspect-ratio:5/7;width:100%;border-radius:9%/6%}
+.river-ui .inspect:focus-visible{outline-offset:7px}
+.river-ui .sides,.river-ui .side{display:block;width:100%;height:100%}
+.river-ui .sides{position:relative;transform-style:preserve-3d;transition:transform .72s cubic-bezier(.35,.02,.18,1)}
+.river-ui .side{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.river-ui .sides.reverse,.river-ui .side.back{transform:rotateY(180deg)}
+.river-ui .pair .inspect{aspect-ratio:1.35}
+.river-ui .pair .side{display:flex;gap:3%;align-items:center}
+.river-ui .pair .side img{width:48.5%}
+.river-ui .field-note{
+  width:100%;position:relative;color:var(--ink);background:linear-gradient(113deg,#fff8,transparent 47%),var(--paper);
+  border-radius:24px;border:2px solid var(--edge);box-shadow:0 14px 25px #00141c65,inset 0 0 25px #c3873123;
+  padding:clamp(23px,3.1cqw,40px);font-size:clamp(17px,min(2cqw,2.65cqh),22px);line-height:1.42
+}
+.river-ui .field-note:before{content:'';position:absolute;inset:6px;border:1px solid var(--edge);border-radius:18px;opacity:.62;pointer-events:none}
+.river-ui .note-type,.river-ui .field-note h3{color:var(--accent);font-weight:800}
+.river-ui .note-type{font-size:.67em;letter-spacing:.15em;text-transform:uppercase}
+.river-ui .field-note h2{font:700 1.72em/1.07 Georgia,serif;letter-spacing:-.034em;margin:.16em 0 .54em;text-wrap:balance}
+.river-ui .field-note h3{display:flex;align-items:center;gap:8px;font-size:.9em;margin:0 0 .28em}
+.river-ui .story-sample{border-top:1px solid var(--edge);margin-top:.95em;padding-top:.87em}
+.river-ui .story-sample p{font:italic 1.10em/1.36 Georgia,serif}
+.river-ui .light-controls{grid-column:1/-1;gap:18px}
+.river-ui .face-buttons{display:flex;padding:4px;border-radius:17px;color:#fff7dd;background:#092832ed;border:1px solid #ebcc89a1}
+.river-ui .face-buttons button{font-size:16px;display:flex;align-items:center;justify-content:center;gap:8px;padding:6px 16px;border-radius:12px}
+.river-ui .face-buttons span{display:block;width:21px;aspect-ratio:5/7}
+.river-ui .face-buttons button[aria-pressed=true]{background:#fff0c9;color:#3e3018}
+.river-ui .face-buttons button:focus-visible{outline-offset:1px}
+@container (max-height:620px) and (min-width:700px){
+  .river-ui .spread{--face-width:min(35cqw,48cqh);gap:10px 3cqw;padding:10px 0}
+  .river-ui .field-note{font-size:clamp(15px,2.8cqh,17px);padding:20px 24px;line-height:1.25}
+  .river-ui .field-note h2{font-size:1.42em;margin:.15em 0 .36em}
+  .river-ui .story-sample{margin-top:.6em;padding-top:.6em}
+  .river-ui .story-sample p{line-height:1.26}
+}
+@container (max-width:699px){
+  .river-ui .spread{
+    --face-width:min(60cqw,30cqh);width:min(93cqw,440px);grid-template-columns:100%;gap:14px;padding:12px 0 20px
+  }
+  .river-ui .card-stage{width:var(--face-width)}
+  .river-ui .pair .card-stage{width:min(85cqw,53cqh)}
+  .river-ui .light-controls{grid-row:2;gap:14px}
+  .river-ui .field-note{font-size:clamp(15px,4.1cqw,18px);padding:18px 22px;border-radius:18px;line-height:1.32}
+  .river-ui .field-note:before{inset:4px;border-radius:13px}
+  .river-ui .note-type{font-size:.7em}
+  .river-ui .field-note h2{font-size:1.48em;margin:.12em 0 .46em}
+  .river-ui .field-note h3{font-size:.94em;margin-bottom:.14em}
+  .river-ui .story-sample{margin-top:.68em;padding-top:.6em}
+  .river-ui .story-sample p{line-height:1.28}
+  .river-ui .face-buttons{border-radius:14px;padding:3px}
+  .river-ui .face-buttons button{gap:5px;padding:5px 10px;font-size:15px}
+  .river-ui .face-buttons span{width:17px}
+}
+@container (max-height:465px) and (min-width:560px){
+  .river-ui .spread{--face-width:min(27cqw,47cqh);width:auto;grid-template-columns:var(--face-width) min(56cqw,460px);gap:7px 3cqw;padding:6px 0 9px}
+  .river-ui .card-stage,.river-ui .pair .card-stage{width:100%}
+  .river-ui .field-note{font-size:14px;line-height:1.2;padding:12px 17px;border-radius:14px}
+  .river-ui .field-note:before{inset:3px;border-radius:11px}
+  .river-ui .field-note h2{font-size:1.37em;margin:.08em 0 .3em}
+  .river-ui .field-note h3{margin-bottom:2px}
+  .river-ui .story-sample{margin-top:.4em;padding-top:.4em}
+  .river-ui .story-sample p{line-height:1.16}
+  .river-ui .face-buttons{padding:2px}
+  .river-ui .face-buttons button{font-size:14px;padding:4px 10px}
+  .river-ui .face-buttons span{width:16px}
+}
+.river-ui .play-area{height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:12px 20px 16px;background:#00172555}
+.river-ui .bar,.river-ui .board{width:min(100%,135vh,1450px)}
+.river-ui .bar{display:grid;grid-template-columns:1fr auto 1fr;justify-items:start}
+.river-ui .actions{gap:10px;justify-self:end}
+.river-ui .level{gap:14px;text-shadow:0 3px 6px #061b20;font:bold 29px Georgia,serif}
+.river-ui .level small{color:#ffdc8b;font:800 20px Nunito,sans-serif}
+.river-ui .board{position:relative;aspect-ratio:1.56;min-height:0;max-height:calc(100dvh - 148px);border:4px solid #edc775;outline:2px solid #623d14;box-shadow:0 6px 0 2px #472c11,0 14px 32px #001722ab;border-radius:20px;overflow:hidden;background:#063e47}
+.river-ui .board canvas:focus{outline:0}
+.river-ui .tips{max-width:100%;text-align:center;line-height:1.4;margin-top:3px}
+.river-ui .overlay{position:absolute;inset:0;width:100%;height:100%;flex-direction:column;gap:clamp(14px,3vh,35px);text-align:center;background:#001c2abd;backdrop-filter:blur(4px);padding:16px}
+.river-ui .overlay h2{font:700 clamp(26px,4.2vw,53px)/1.14 Georgia,serif}
+.river-ui .overlay p{font-size:clamp(16px,1.75vw,26px)}
+@media(max-width:830px) and (orientation:portrait){
+  .river-ui .title{width:100%}
+  .river-ui .play-area{padding:10px;gap:14px}
+  .river-ui .level{font-size:20px;flex-direction:column;gap:2px}
+  .river-ui .level small{font-size:15px}
+  .river-ui .river-dark,.river-ui .circle{height:40px;gap:4px;font-size:15px}
+  .river-ui .river-dark{padding:0 10px}
+  .river-ui .circle{width:40px}
+  .river-ui .actions{gap:5px}
+  .river-ui .board{aspect-ratio:auto;flex:1;max-height:86dvh}
+  .river-ui .tips{font-size:15px}
+  .river-ui .overlay h2{font-size:26px}
+}
+@media(max-height:550px) and (orientation:landscape){
+  .river-ui .gold{font-size:16px;padding:.35em 1em}
+  .river-ui .play-area{gap:8px;padding:4px 0}
+  .river-ui .board{max-height:calc(100dvh - 86px);width:min(100vw,150dvh)}
+  .river-ui .bar{width:min(97vw,150dvh)}
+  .river-ui .level{font-size:20px}
+  .river-ui .river-dark,.river-ui .circle{height:31px;font-size:14px}
+  .river-ui .circle{width:31px}
+  .river-ui .tips{font-size:13px}
+  .river-ui .overlay{gap:9px}
+  .river-ui .overlay h2{font-size:22px}
+}
+.river-ui .river-intro{position:relative;isolation:isolate;height:100dvh;overflow:hidden;background:#043b3c}
+.river-ui .scenery,.river-ui .scenery:after,.river-ui .jump,.river-ui .motes{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.river-ui .scenery{z-index:-1}
+.river-ui .jump{object-fit:cover;object-position:66% 12%;animation:river-drift 16s ease-in-out infinite alternate;transform-origin:72% 28%}
+.river-ui .scenery:after{content:"";background:linear-gradient(90deg,#001d248a,#052e3a52 32%,transparent 57%),linear-gradient(0deg,#00312f50,transparent 25%)}
+.river-ui .motes{z-index:1}
+.river-ui .motes i{position:absolute;display:block;width:5px;height:5px;background:#fff4a2;border-radius:100%;box-shadow:0 0 10px 3px #ffce5799;animation:river-pollen 6s ease-in-out infinite}
+@keyframes river-drift{to{transform:scale(1.029)}}
+@keyframes river-pollen{0%{opacity:0;transform:translate(-1vw,2vh) scale(.45)}35%{opacity:.94}100%{opacity:0;transform:translate(1.2vw,-7vh)}}
+.river-ui .back-lab{position:absolute;z-index:2;top:clamp(15px,3.5dvh,42px);left:clamp(14px,2.4vw,48px);font-size:clamp(16px,min(1.45vw,2.45vh),23px);height:2.6em;padding:0 1em;border-radius:2em;background:#073434c9;border:1.5px solid #fff4c797;box-shadow:0 3px 4px #001e2a55,inset 0 1px #ffffff2e;font-weight:800;gap:.48em;backdrop-filter:blur(10px)}
+.river-ui .back-lab svg{width:1.25em}
+.river-ui .mission{height:100%;width:50%;padding:6dvh 0 0 1.8vw;display:flex;align-items:center;flex-direction:column;justify-content:center;text-align:center;color:#fffbea;text-shadow:0 2px 3px #002325,0 4px 14px #002121;line-height:1.4;font-size:clamp(16px,min(2vw,3.65dvh),39px)}
+.river-ui .mission h1{width:min(44vw,76dvh);margin:0 0 .5em;font-size:inherit;filter:drop-shadow(0 .25em .35em #00202566);animation:river-title-arrive .78s cubic-bezier(.21,.91,.3,1.22)}
+@keyframes river-title-arrive{from{opacity:0;transform:translateY(-.5em) scale(.89)}to{opacity:1;transform:none}}
+.river-ui .mission p{font-weight:800;line-height:1.38}
+.river-ui .mission strong{color:#ffdc65}
+.river-ui .keys,.river-ui .swipe{display:flex;align-items:center;justify-content:center;gap:.75em;font-size:.73em;margin:1.1em 0 1.8em;line-height:1.25}
+.river-ui .key-set{display:flex;gap:.26em}
+.river-ui .key-set kbd{display:grid;place-items:center;width:1.62em;height:1.62em;border-radius:.42em;background:#fff8dc;color:#104647;box-shadow:0 .14em 0 #c4a975,0 .23em 0 #092b28aa;font:inherit;animation:river-hop-key 4.6s ease-in-out infinite}
+.river-ui .key-set svg{width:1em;height:1em}
+.river-ui .key-set kbd:nth-child(1){animation-delay:1.8s}
+.river-ui .key-set kbd:nth-child(3){animation-delay:2.7s}
+.river-ui .key-set kbd:nth-child(4){animation-delay:.9s}
+@keyframes river-hop-key{0%,18%,100%{transform:none}6%,11%{background:#ffe080;transform:translateY(.16em);box-shadow:0 .03em 0 #5c502e}}
+.river-ui .swipe{display:none}
+.river-ui .swipe span{display:inline-flex;align-items:center;gap:0}
+.river-ui .swipe svg:first-child{animation:river-swipe-hand 2.6s ease-in-out infinite}
+.river-ui .swipe svg:last-child{width:1em}
+@keyframes river-swipe-hand{0%,75%,100%{transform:translateY(.2em) rotate(-20deg)}40%{transform:translateY(-.28em) rotate(-8deg)}}
+.river-ui .mission .begin{position:relative;overflow:hidden;gap:.42em;font-size:1.18em;padding:.47em 1.65em;min-width:7em;border-radius:2em;color:#512709;line-height:1.13;background:linear-gradient(#fff18b 0%,#ffcf38 54%,#ffa819 100%);border:.09em solid #fff4b3;box-shadow:inset 0 .075em #fffbd2,inset 0 -.07em .1em #fd8f13,0 0 0 .08em #7f3f10,0 .18em #b05f1a,0 .25em #51290c,0 .4em .75em #00241fa6;transition:transform .16s ease,filter .16s}
+.river-ui .begin svg{width:.88em;height:.88em}
+.river-ui .begin:before{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(114deg,transparent 39%,#fffffa7c 50%,transparent 60%);transform:translateX(-100%);animation:river-beam 5.5s ease infinite}
+@keyframes river-beam{0%,64%{transform:translateX(-100%)}89%,100%{transform:translateX(100%)}}
+.river-ui .begin:hover,.river-ui .begin:focus-visible{transform:translateY(-.08em) scale(1.055);filter:brightness(1.08)}
+.river-ui .begin:active{transform:translateY(.1em) scale(.98)}
+@media(max-aspect-ratio:14/10) and (orientation:landscape){
+  .river-ui .jump{object-position:60% 10%}
+  .river-ui .scenery:after{background:linear-gradient(90deg,#001812af,#00212385 35%,transparent 59%)}
+  .river-ui .mission{padding-top:3dvh;font-size:2.32vw}
+  .river-ui .mission h1{width:47vw}
+}
+@media(pointer:coarse){
+  .river-ui .keys{display:none}
+  .river-ui .swipe{display:flex}
+}
+@media(max-height:540px) and (orientation:landscape){
+  .river-ui .back-lab{font-size:clamp(13px,3.5dvh,17px);height:2.35em;top:3dvh;left:2vw}
+  .river-ui .mission{padding-top:9dvh;font-size:clamp(13px,min(2.45vw,4dvh),22px)}
+  .river-ui .mission h1{width:min(41vw,67dvh);margin-bottom:.22em}
+  .river-ui .keys,.river-ui .swipe{margin:.75em 0 1.25em;font-size:.84em}
+  .river-ui .mission .begin{padding:.42em 1.3em}
+}
+@media(orientation:portrait){
+  .river-ui .river-intro{background:linear-gradient(#12473b 0%,#05504d 56%,#053031)}
+  .river-ui .scenery{height:64%}
+  .river-ui .jump{object-position:88% top;transform-origin:50% 40%}
+  .river-ui .scenery:after{background:linear-gradient(180deg,#0237292b,transparent 20%,transparent 57%,#05504dcc 85%,#054b49)}
+  .river-ui .mission{width:100%;padding:0 2vw 6.1dvh;justify-content:flex-end;font-size:clamp(16px,min(5.2vw,2.8dvh),32px)}
+  .river-ui .mission h1{width:min(91vw,44dvh);margin:0 0 .56em}
+  .river-ui .keys,.river-ui .swipe{font-size:.78em;margin:1em 0 1.5em}
+  .river-ui .mission .begin{min-width:8.25em;font-size:1.23em}
+  .river-ui .back-lab{height:2.5em;font-size:clamp(14px,2dvh,22px)}
+  .river-ui .back-lab{top:max(env(safe-area-inset-top),2dvh)}
+}
+@media(max-aspect-ratio:1/2){
+  .river-ui .scenery{height:62%}
+  .river-ui .jump{object-position:84% top}
+  .river-ui .back-lab{font-size:14px;left:3.2vw}
+}
+.river-ui .play-area{background:linear-gradient(#00172555,#00172577),url('/idea-playground/river/river.webp') center/cover}
+.river-ui .light-controls{display:flex;align-items:center;justify-content:center}
+.river-ui .board .arcade-game-field{position:static;width:100%;height:100%}
+.river-ui .bar .actions{display:flex;align-items:center}
+.river-ui .level,.river-ui .overlay{display:flex;align-items:center;justify-content:center}
+.river-ui .overlay{overflow:auto}
+.river-ui .overlay .river-dark{padding:.7em 1.2em}
+.river-ui .mission h1{line-height:1}
+.river-ui .light-controls .continue{font-size:clamp(14px,2.6dvh,18px);padding:.77em 1.1em}
+dialog.river-ui{width:100%;height:100dvh;max-width:100%;max-height:100dvh;inset:0;border:none;padding:0;margin:auto;background:none;overscroll-behavior:contain}
+dialog.river-ui[open]{display:flex;flex-direction:column;align-items:center;justify-content:safe center;overflow:auto;container-type:size}
+dialog.river-ui::backdrop{background:#001c2ace;backdrop-filter:blur(6px)}
+body:has(dialog.river-ui[open]){overflow:hidden}
+.river-ui .card-stage .side img{object-fit:contain;height:100%}
+.river-ui .play-area .tips{font-size:clamp(14px,1.25vw,21px);text-shadow:0 2px 6px #001426}
+.river-ui [hidden]{display:none!important}
+@media(max-width:520px){
+  .river-ui .light-controls{gap:9px}
+  .river-ui .light-controls .continue{padding:.7em .75em;gap:3px}
+  .river-ui .face-buttons button{padding:6px 9px}
+  .river-ui .actions{gap:4px}
+  .river-ui .actions .river-dark{padding:0;width:40px;justify-content:center}
+}
+@media(max-width:360px){.river-ui .face-buttons span{display:none}}
+@media(max-height:550px) and (orientation:landscape){.river-ui .play-area .tips{font-size:12px}}
+@media(prefers-reduced-motion:reduce){.river-ui *,.river-ui *:before,.river-ui *:after{transition:none!important;animation:none!important}}

@@ -1,59 +1,104 @@
+// These IDs are already stored in student backpacks. Keep their original text and artwork.
+export const earlierRiverLevels = [
+  [
+    {
+      id: "river-backwards",
+      term: "What if the river flowed backwards?",
+      meaning: "Imagine how a change in the setting could change what your characters do.",
+      example: "What if the river flowed backwards and carried our raft home?",
+      kind: "Story idea",
+    },
+    {
+      id: "river-glowing-bank",
+      term: "What if a light appeared on the empty riverbank?",
+      meaning: "Give a familiar place one surprising detail. Decide what your main character does when they notice it.",
+      example: "A light flashed where there had never been a house. Mina followed it.",
+      kind: "Story idea",
+      art: "river-misty-bank",
+    },
+    {
+      id: "river-two-voices",
+      term: "What if the river could answer one question?",
+      meaning: "Give the setting a voice. Choose one question that matters to your character.",
+      example: "The river offered one answer. Bo wanted to know where his brother had gone.",
+      kind: "Story idea",
+      art: "river-rushing-water",
+    },
+  ],
+  [
+    {
+      id: "river-hopping-stones",
+      term: "What if the stepping stones moved?",
+      meaning: "Ask what would happen if an everyday object behaved in an unexpected way.",
+      example: "What if the stepping stones moved every time we looked away?",
+      kind: "Story idea",
+    },
+    {
+      id: "river-lost-bridge",
+      term: "What if the only bridge vanished at sunset?",
+      meaning: "Add a limit so the character has to choose or act.",
+      example: "The bridge would vanish at sunset. Lina had to decide whether to wait for her friend.",
+      kind: "Story idea",
+      art: "river-slippery-log",
+    },
+    {
+      id: "river-new-friend",
+      term: "What if the raft belonged to a creature afraid of water?",
+      meaning: "Put two ideas together that seem unlikely and give the character a problem to solve.",
+      example: "A river dragon had built a raft, but it was too frightened to push off.",
+      kind: "Story idea",
+      art: "river-under-foot",
+    },
+  ],
+] as const
+
+export const riverCards = [
+  [
+    {
+      id: 'river-what-if', term: 'What If?', art: 'what-if', kind: 'Writing move',
+      meaning: 'Ask “What if …?” about a place you know. Change one rule and show what happens next.',
+      example: 'Every time Mina told a lie, the river rose. “I’m not scared,” she said. Water filled her boots.',
+      prompt: 'Think of a rule in your world. What if it suddenly changed? What would happen next?',
+    },
+    {
+      id: 'river-echo-shell', term: 'The Echo Shell', art: 'echo-shell', kind: 'Story item',
+      meaning: 'Let the shell play back a sound it heard earlier. Show how that sound changes a decision.',
+      example: 'Mina was about to go home. Then the shell whispered in Ben’s voice, “I’m under the bridge.” She ran back.',
+      prompt: 'Whose voice do you hear? Why does it matter now?',
+    },
+    {
+      id: 'river-connect', term: 'Connect Two Things', art: 'connect', kind: 'Writing move',
+      meaning: 'Pick two things that seem unrelated. Make one of them change whenever the other does.',
+      example: 'Each time a leaf fell, Grandpa’s watch ticked. When the last leaf fell, the watch stopped.',
+      prompt: 'Pick something from your story. Link it to something unexpected. What changes when they meet?',
+    },
+  ],
+  [
+    {
+      id: 'river-turn-around', term: 'Turn It Around', art: 'turn-around', kind: 'Writing move',
+      meaning: 'Think of a character who usually needs help. Give them a chance to help someone else.',
+      example: 'Frog always carried Bear across the river. Today Frog hurt his leg. “Hop on,” said Bear.',
+      prompt: 'Pick two characters. Let them swap jobs for a day. Who needs help now?',
+    },
+    {
+      id: 'river-paper-boat', term: 'The Paper Boat', art: 'paper-boat', kind: 'Story item',
+      meaning: 'Send the boat down the river. Let its journey reveal who your character really misses.',
+      example: '“I don’t miss my brother,” I said. My paper boat sailed straight to his side of the river.',
+      prompt: 'Who will find your boat? What will you send them?',
+    },
+  ],
+] as const
+
+export type RiverCard = (typeof riverCards)[number][number]
+export function riverArt(card: RiverCard, back = false) {
+  return '/idea-playground/river/' + card.art + (back ? '-back' : '') + '.webp'
+}
+
 export const arcadeCardPacks = {
   "river-crossing": {
     title: "What If? River Crossing",
     topic: "Story Ideas",
-    levels: [
-      [
-        {
-          id: "river-backwards",
-          term: "What if the river flowed backwards?",
-          meaning: "Imagine how a change in the setting could change what your characters do.",
-          example: "What if the river flowed backwards and carried our raft home?",
-          kind: "Story idea",
-        },
-        {
-          id: "river-glowing-bank",
-          term: "What if a light appeared on the empty riverbank?",
-          meaning: "Give a familiar place one surprising detail. Decide what your main character does when they notice it.",
-          example: "A light flashed where there had never been a house. Mina followed it.",
-          kind: "Story idea",
-          art: "river-misty-bank",
-        },
-        {
-          id: "river-two-voices",
-          term: "What if the river could answer one question?",
-          meaning: "Give the setting a voice. Choose one question that matters to your character.",
-          example: "The river offered one answer. Bo wanted to know where his brother had gone.",
-          kind: "Story idea",
-          art: "river-rushing-water",
-        },
-      ],
-      [
-        {
-          id: "river-hopping-stones",
-          term: "What if the stepping stones moved?",
-          meaning: "Ask what would happen if an everyday object behaved in an unexpected way.",
-          example: "What if the stepping stones moved every time we looked away?",
-          kind: "Story idea",
-        },
-        {
-          id: "river-lost-bridge",
-          term: "What if the only bridge vanished at sunset?",
-          meaning: "Add a limit so the character has to choose or act.",
-          example: "The bridge would vanish at sunset. Lina had to decide whether to wait for her friend.",
-          kind: "Story idea",
-          art: "river-slippery-log",
-        },
-        {
-          id: "river-new-friend",
-          term: "What if the raft belonged to a creature afraid of water?",
-          meaning: "Put two ideas together that seem unlikely and give the character a problem to solve.",
-          example: "A river dragon had built a raft, but it was too frightened to push off.",
-          kind: "Story idea",
-          art: "river-under-foot",
-        },
-      ],
-    ],
+    levels: riverCards,
   },
   "star-rescue": {
     title: "Tense Stack",
@@ -193,6 +238,7 @@ export const arcadePhraseCards = [
 
 // Keep cards students already collected before the games gained dedicated topics.
 export const archivedArcadeCards = [
+  ...earlierRiverLevels.flat(),
   {
     id: "river-misty-bank",
     term: "a misty riverbank",
@@ -305,5 +351,6 @@ export const arcadeCards: readonly ArcadeCard[] = [
 
 export function arcadeCardImage(id: ArcadeCardId) {
   const card = arcadeCards.find(item => item.id === id)
+  if (card && 'prompt' in card) return riverArt(card)
   return `/idea-playground/cards/${card && 'art' in card ? card.art : id}.webp`
 }

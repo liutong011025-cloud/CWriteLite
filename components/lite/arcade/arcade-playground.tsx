@@ -5,16 +5,12 @@ import { ArrowLeft, ArrowRight, Backpack, Sparkles, Volume2, VolumeX } from 'luc
 import { arcadeCardImage, arcadeCardPacks, arcadeProgressVersion, type ArcadeCard, type ArcadeCardId, type ArcadeGameId } from '@/lib/arcade-cards'
 import { useWordMazeSound } from '@/hooks/use-word-maze-sound'
 import type { ArcadeGameProps, ArcadeLevel, ArcadeSlot } from './arcade-game-types'
-import RiverCrossing from './river-crossing'
+import RiverAdventure from './river-adventure'
 import StarRescue from './star-rescue'
 import BubblePop from './bubble-pop'
 import './arcade-playground.css'
 
 const scenes = {
-  'river-crossing': {
-    Game: RiverCrossing,
-    hint: 'Use the arrows or swipe to hop between logs. Jump off sinking lilies and collect three “What if?” cards.',
-  },
   'star-rescue': {
     Game: StarRescue,
     hint: 'Use ← / → to move, ↑ to turn and Space to drop, or use the touch controls. Clear rows to collect verb tense cards.',
@@ -23,9 +19,9 @@ const scenes = {
     Game: BubblePop,
     hint: 'The launcher aims by itself. Press Space or tap to fire. Match three bubbles to free the stars and collect proverbs.',
   },
-} satisfies Record<ArcadeGameId, { Game: ComponentType<ArcadeGameProps>; hint: string }>
+} satisfies Record<Exclude<ArcadeGameId, 'river-crossing'>, { Game: ComponentType<ArcadeGameProps>; hint: string }>
 
-type Props = {
+export type ArcadePlaygroundProps = {
   game: ArcadeGameId
   playerId: string
   unlockedLevel: number
@@ -39,7 +35,14 @@ type Props = {
   onBackpack: () => void
 }
 
-export default function ArcadePlayground({
+export default function ArcadePlayground(props: ArcadePlaygroundProps) {
+  if (props.game === 'river-crossing') return <RiverAdventure {...props} />
+  return <ClassicArcade {...props} game={props.game} />
+}
+
+type Props = ArcadePlaygroundProps & { game: keyof typeof scenes }
+
+function ClassicArcade({
   game, playerId, unlockedLevel, progressLoading, progressFailed, paused,
   onCollect, onCompleteLevel, onRetryProgress, onBack, onBackpack,
 }: Props) {
@@ -60,7 +63,7 @@ export default function ArcadePlayground({
     showedHint.current = true
     try {
       const version = arcadeProgressVersion[game]
-      const key = `cwrite-arcade-hint:${playerId}:${game}${version === 1 ? '' : `:v${version}`}`
+      const key = `cwrite-arcade-hint:${playerId}:${game}:v${version}`
       if (localStorage.getItem(key)) return
       localStorage.setItem(key, 'seen')
     } catch {}

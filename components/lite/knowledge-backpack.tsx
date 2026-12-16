@@ -2,7 +2,8 @@
 
 import { useState } from 'react'
 import { ArrowLeft, ArrowRight, Backpack, BookOpen, Check, Copy, Eye, Footprints, Heart, Lightbulb, Link2, MapPin, MessageCircle, Quote, Sparkles } from 'lucide-react'
-import { arcadeCardPacks, arcadePhraseCards, archivedArcadeCards } from '@/lib/arcade-cards'
+import { arcadeCardPacks, arcadePhraseCards, archivedArcadeCards, type RiverCard } from '@/lib/arcade-cards'
+import RiverCardDialog from './arcade/river-card-dialog'
 import { archivedMazeCards, backpackCardImage, backpackCards, mazeCardPacks, type BackpackCard } from '@/lib/backpack-cards'
 import './knowledge-backpack.css'
 
@@ -21,6 +22,8 @@ const cardIcons = {
   Place: MapPin,
   Dialogue: MessageCircle,
   'Story idea': Lightbulb,
+  'Writing move': Lightbulb,
+  'Story item': Sparkles,
   Proverb: Quote,
   Description: Sparkles,
   'Sentence pattern': BookOpen,
@@ -42,6 +45,7 @@ const packCollections: readonly { id: string; title: string; game?: string; card
 export default function KnowledgeBackpack({ collectedIds, onBack, onPlay, onCopyError }: KnowledgeBackpackProps) {
   const [copied, setCopied] = useState<BackpackCard['id'] | null>(null)
   const [copyMessage, setCopyMessage] = useState('')
+  const [viewing, setViewing] = useState<RiverCard | null>(null)
   const collected = new Set(collectedIds)
   const collections = packCollections.map(pack => ({
     ...pack,
@@ -111,8 +115,12 @@ export default function KnowledgeBackpack({ collectedIds, onBack, onPlay, onCopy
                   const Icon = cardIcons[card.kind]
                   return (
                     <li key={card.id} className="knowledge-backpack-card" data-kind={card.kind}>
-                      <img className="knowledge-backpack-art" src={backpackCardImage(card.id)}
-                        alt="" width={320} height={320} loading="lazy" decoding="async" draggable={false} />
+                      {'prompt' in card ? <button className="backpack-river-card" type="button"
+                        aria-label={'View ' + card.term} onClick={() => setViewing(card)}>
+                        <img src={backpackCardImage(card.id)} alt="" width={250} height={350} loading="lazy" draggable={false} />
+                        Flip card
+                      </button> : <img className="knowledge-backpack-art" src={backpackCardImage(card.id)}
+                        alt="" width={320} height={320} loading="lazy" decoding="async" draggable={false} />}
                       <span className="knowledge-backpack-kind"><Icon size={15} aria-hidden="true" /> {card.kind}</span>
                       <h3>{card.term}</h3>
                       <p>{card.meaning}</p>
@@ -144,6 +152,7 @@ export default function KnowledgeBackpack({ collectedIds, onBack, onPlay, onCopy
           </div>
         )}
       </div>
+      {viewing && <RiverCardDialog reward={viewing} close={() => setViewing(null)} />}
     </section>
   )
 }
