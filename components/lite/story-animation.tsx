@@ -18,7 +18,9 @@ export type AnimatedStory = {
 
 type StageAsset = { id: string; label: string; source?: string; portrait?: string; sprite?: string };
 type StoryPart = { index: number; text: string };
+type Direction = {emotion:string;motion:string;zoom:number};
 export type StoryPanel = {
+  direction?: Direction;
   speaker?: StageAsset; voice?: number; bookend?: boolean;
   caption: string;
   sceneNumber: number;
@@ -180,7 +182,26 @@ const actorPositions = [[50], [35, 65], [26, 50, 74]];
 
 export default function StoryAnimation({ story, author = '', autoPlay = false }: { author?: string; story: AnimatedStory; autoPlay?: boolean }) {
   const parts = useMemo(() => storyParts(story), [story]);
-  const scenes = useMemo(() => buildPanels(story, parts), [story, parts]);
+  const raw = useMemo(() => buildPanels(story, parts), [story, parts]);
+  const [plan,setPlan]=useState<Direction[]>();
+  const [busy,setBusy]=useState(false);
+  const [notice,setNotice]=useState('');
+  const scenes=useMemo(()=>plan?raw.map((p,i)=>({...p,direction:plan[i]})):raw,[raw,plan]);
+  const clips=useMemo(()=>new Map<string,Promise<HTMLAudioElement|null>>(),[scenes]);
+  useEffect(()=>()=>{for(const item of clips.values()) void item.then(a=>{if(a){a.pause();URL.revokeObjectURL(a.src);}});},[clips]);
+  const cloud=useCallback((key:string)=>{
+    const p=scenes[Number(key.split(':')[1])-1];
+    if(!p) return Promise.resolve(null);
+    key=key.split(":")[1];
+    if(!clips.has(key)) clips.set(key,fetch('/api/story-theater/direct',{
+      method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(36000),
+      body:JSON.stringify({kind:'voice',text:p.caption,voice:p.voice||0,emotion:p.direction?.emotion||'neutral'})
+    }).then(async r=>{
+      if(!r.ok||!r.headers.get('content-type')?.startsWith('audio/')) throw Error();
+      return new Audio(URL.createObjectURL(await r.blob()));
+    }).catch(()=>{setNotice('Cloud voice unavailable. Using device narration.');return null;}));
+    return clips.get(key)!;
+  },[clips,scenes]);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const onReady = useCallback(() => setReady(true), []);
@@ -195,7 +216,7 @@ export default function StoryAnimation({ story, author = '', autoPlay = false }:
   const [ended, setEnded] = useState(false);
   const [round, setRound] = useState(0);
   const [readAloud, setReadAloud] = useState(true);
-  const { state: narration, read, pause, reset } = useStoryNarration();
+  const { state: narration, read, pause, reset } = useStoryNarration(plan ? cloud : undefined);
   const remaining = useRef<{ panel: StoryPanel; round: number; milliseconds: number } | null>(null);
   const cursor = Math.min(step, Math.max(0, panels.length - 1));
   const panel = panels[cursor];
@@ -249,12 +270,35 @@ export default function StoryAnimation({ story, author = '', autoPlay = false }:
   }
 
   function replay() {
+    for(const clip of clips.values()) void clip.then(a=>{if(a) a.currentTime=0;});
     reset();
     remaining.current = null;
     setStep(0);
     setRound(value => value + 1);
     setEnded(false);
     setPlaying(true);
+  }
+
+  useEffect(()=>{
+    if(plan && playing && readAloud && cursor<scenes.length) void cloud(round+':'+(cursor+1));
+  },[plan,playing,readAloud,cursor,round,cloud,scenes.length]);
+  async function direct(){
+    if(!plan && !window.confirm('AI Cinema sends story lines to DeepSeek for direction and to MiMo or fal for voice acting. Leave out private details. Restart with AI Cinema?')) return;
+    reset();setPlaying(false);setBusy(true);setNotice('');
+    if(plan) setPlan(undefined);
+    else {
+      try{
+        const res=await fetch('/api/story-theater/direct',{method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(38000),body:JSON.stringify({kind:'plan',lines:raw.map(p=>p.caption)})});
+        if(!res.ok) throw Error();
+        const rows=await res.json();
+        if(!Array.isArray(rows)||rows.length!==raw.length) throw Error();
+        setPlan(rows);
+      }catch{
+        setNotice('AI direction unavailable. Using standard scenes.');
+        setPlan([]);
+      }
+    }
+    reset();setReady(false);setFailed(false);setBusy(false);setReadAloud(true);replay();
   }
 
   function togglePlayback() {
@@ -285,7 +329,7 @@ export default function StoryAnimation({ story, author = '', autoPlay = false }:
   const stageName = STAGES[panel.partIndex] || `Scene ${panel.sceneNumber}`;
   return <div className="story-animation" role="region" aria-label="Animated story" onKeyDown={onKeyDown}>
     <div className="story-animation-stage" data-playing={playing} data-action={panel.moving ? 'travel' : 'rest'}>
-      {!failed ? <TheatreStage panels={scenes} author={author} title={story.title || 'Untitled Story'} playing={playing}
+      {!failed ? <TheatreStage key={plan?"ai":"local"} panels={scenes} author={author} title={story.title || 'Untitled Story'} playing={playing}
         cursor={cursor} round={round} onReady={onReady} onError={onError} /> : <>
       <Scenery source={panel.background} key={panel.background} />
       <span className="story-animation-vignette" aria-hidden="true" />
@@ -312,6 +356,7 @@ export default function StoryAnimation({ story, author = '', autoPlay = false }:
       <button type="button" aria-pressed={music} onClick={() => setMusic(value => !value)}>{music ? "Music on" : "Music off"}</button>
       <span className="story-animation-count">{!ready ? 'Preparing...' : panel.bookend ? (cursor ? 'Credits' : 'Opening') : 'Scene ' + panel.sceneNumber + ' of ' + parts.length}</span>
     </div>
+    <div className="cinema-option"><button type="button" disabled={busy} onClick={direct} aria-pressed={!!plan}>{busy?'Directing scenes...':plan?'Switch to device playback':'AI Cinema · Direction & Voices'}</button><span role="status">{notice}</span></div>
     {readAloud && narrationPhase === 'needs-play' && <p className="story-animation-audio-status" role="status">Press Play to hear the story.</p>}
     {readAloud && narrationPhase === 'unavailable' && <p className="story-animation-audio-status" role="status">Read aloud is unavailable on this device. You can follow the captions.</p>}
   </div>;

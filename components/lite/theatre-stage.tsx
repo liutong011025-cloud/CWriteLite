@@ -23,7 +23,7 @@ function timelineFor(panels: StoryPanel[], title: string, author: string) {
       const x = [[36], [31, 69], [22, 49, 76], [16, 37, 60, 83]][visible.length - 1][i];
       const actor = { id: asset.id, name: asset.label, cutout: asset.sprite || asset.portrait, x,
         h: visible.length > 2 ? 345 : 408, y: 85,
-        motion: panel.moving || !cast.has(asset.id) ? 'enter_walk' : 'none' };
+        motion: panel.direction && (panel.speaker ? asset.id===panel.speaker.id : i===0) ? panel.direction.motion : panel.moving || !cast.has(asset.id) ? 'enter_walk' : 'none' };
       cast.set(asset.id, actor);
       return actor;
     });
@@ -37,7 +37,7 @@ function timelineFor(panels: StoryPanel[], title: string, author: string) {
       shotType: actors.length === 2 ? 'two_shot_stage' : 'establishing_wide',
       lighting: dramatic ? 'twilight_blue' : 'daylight_crisp',
       transition: 'crossfade', fx: dramatic ? ['fireflies'] : ['sun_motes'],
-      kenBurns: { z0: 1.01, z1: 1.055, x0: 0, x1: index % 2 ? 9 : -9, y0: 0, y1: 0 },
+      kenBurns: { z0: 1.01, z1: panel.direction?.zoom ?? 1.055, x0: 0, x1: index % 2 ? 9 : -9, y0: 0, y1: 0 },
     });
     cues.push({ id: 'cue-' + index, sceneId: id, start: time + 0.1, end: end - 0.15,
       kind: panel.speaker ? 'dialogue' : 'narration', actorId: panel.speaker?.id,

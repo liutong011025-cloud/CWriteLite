@@ -22,7 +22,7 @@ function chooseLocalVoice(voices: SpeechSynthesisVoice[], language: 'zh' | 'en')
     ?? matching.find(voice => voice.default) ?? matching[0];
 }
 
-export function useStoryNarration() {
+export function useStoryNarration(cloud?: (key:string)=>Promise<HTMLAudioElement | null>) {
   const [state, setState] = useState<NarrationState | null>(null);
   const position = useRef<NarrationPosition | null>(null);
   const active = useRef<SpeechAttempt | null>(null);
@@ -89,6 +89,28 @@ export function useStoryNarration() {
     }
 
     update('reading');
+    if(cloud){
+      let audio: HTMLAudioElement | null = null;
+      const job = {cancel(){if(audio){audio.onended=null;audio.onerror=null;audio.pause();}}};
+      active.current=job;
+      function fallback(){
+        if(active.current!==job) return;
+        pause();
+        device();
+      }
+      cloud(key).then(clip=>{
+        if(active.current!==job) return;
+        if(!clip) return fallback();
+        audio=clip;
+        if(!saved || audio.ended) audio.currentTime=0;
+        audio.onended=()=>{if(active.current===job){pause();update('complete');}};
+        audio.onerror=fallback;
+        audio.play().catch(fallback);
+      }).catch(fallback);
+      return;
+    }
+    device();
+    function device(){
     const synth = window.speechSynthesis;
     if (!synth || !window.SpeechSynthesisUtterance || current.clip) {
       useEnglishFallback();
@@ -163,7 +185,8 @@ export function useStoryNarration() {
       synth.addEventListener('voiceschanged', voicesChanged);
       timer = window.setTimeout(fallbackIfCurrent, 900);
     }
-  }, [pause]);
+    }
+  }, [pause, cloud]);
 
   useEffect(() => {
     window.speechSynthesis?.getVoices();
