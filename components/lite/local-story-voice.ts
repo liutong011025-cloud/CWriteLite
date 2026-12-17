@@ -14,6 +14,7 @@ export function createLocalStoryVoice() {
     clip: NarrationClip | undefined,
     onEnd: () => void,
     onError: (needsGesture: boolean) => void,
+    voiceIndex: number,
   ) {
     let current = clip;
     let source: AudioBufferSourceNode | undefined;
@@ -34,6 +35,7 @@ export function createLocalStoryVoice() {
       current = { audio, seconds };
       source = context.createBufferSource();
       source.buffer = audio;
+      source.playbackRate.value = [0.96, 1.09, 0.91, 1.04, 1][voiceIndex % 5];
       source.connect(context.destination);
       source.onended = onEnd;
       startedAt = context.currentTime;
@@ -93,7 +95,7 @@ export function createLocalStoryVoice() {
         source.onended = null;
         source.stop();
         source.disconnect();
-        current.seconds = Math.min(current.audio.duration, current.seconds + context.currentTime - startedAt);
+        current.seconds = Math.min(current.audio.duration, current.seconds + (context.currentTime - startedAt) * source.playbackRate.value);
       }
       return current;
     };

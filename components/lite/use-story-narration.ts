@@ -41,7 +41,7 @@ export function useStoryNarration() {
     setState(null);
   }, [pause]);
 
-  const read = useCallback((key: string, text: string, userStarted = false) => {
+  const read = useCallback((key: string, text: string, userStarted = false, voiceIndex = 0) => {
     const previous = position.current;
     if (previous?.key === key) {
       if (active.current || previous.phase === 'complete') return;
@@ -80,6 +80,7 @@ export function useStoryNarration() {
         stop = voice.play(text.slice(current.offset), current.clip,
           () => finish('complete'),
           needsGesture => finish(needsGesture && !userStarted ? 'needs-play' : 'unavailable'),
+          voiceIndex,
         );
       } catch {
         active.current = null;
@@ -123,7 +124,8 @@ export function useStoryNarration() {
       utterance = new SpeechSynthesisUtterance(text.slice(offset));
       utterance.voice = voice;
       utterance.lang = voice.lang;
-      utterance.rate = 0.9;
+      utterance.rate = voiceIndex ? 0.96 : 0.9;
+      utterance.pitch = [1, 1.18, 0.88, 1.08, 0.95][voiceIndex % 5];
       utterance.onstart = () => {
         if (active.current !== attempt) return;
         window.clearTimeout(timer);
@@ -150,7 +152,8 @@ export function useStoryNarration() {
     function voicesChanged() {
       if (active.current !== attempt || utterance) return;
       const voices = synth.getVoices();
-      const voice = chooseLocalVoice(voices, language);
+      const matching = voices.filter(v => v.localService && v.lang.toLowerCase().startsWith(language));
+      const voice = voiceIndex && matching.length ? matching[voiceIndex % matching.length] : chooseLocalVoice(voices, language);
       if (voice) speak(voice);
       else if (voices.length) useEnglishFallback();
     }

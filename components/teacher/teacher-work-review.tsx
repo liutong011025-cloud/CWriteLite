@@ -10,7 +10,7 @@ import StoryAnimation, { isPlayableStory } from '@/components/lite/story-animati
 type Work = ReviewWork & {id:string; title:string; status:string; updatedAt:string};
 type Proposal = TrackedChange & {decision:'pending'|'accepted'|'dismissed'};
 
-export default function TeacherWorkReview({work}:{work:Work}){
+export default function TeacherWorkReview({work,author}:{work:Work;author?:string}){
   const [mode,setMode]=useState<'overview'|'track'>('overview');
   const [animationOpen, setAnimationOpen] = useState(false);
   const [proposals,setProposals]=useState<Record<string,Proposal>>({});
@@ -127,7 +127,7 @@ export default function TeacherWorkReview({work}:{work:Work}){
               {animationOpen ? 'Hide animation' : 'Play animation'}
             </button>
           </div>
-          {animationOpen && <div id="teacher-story-animation"><StoryAnimation story={work} autoPlay /></div>}
+          {animationOpen && <div id="teacher-story-animation"><StoryAnimation author={author} story={work} autoPlay /></div>}
         </div>}
     </section>
     <section aria-labelledby="teacher-feedback-title">

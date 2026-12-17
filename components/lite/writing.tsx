@@ -12,7 +12,8 @@ export function Mountain({ story, onContinue }: {
     story: Story;
     onContinue: () => void;
 }) { return <div className="mountain-page"><WoodTitle>Your story mountain</WoodTitle><p className="page-intro">A little climb. A big adventure. Plan what happens along the way.</p><div className="mountain-card cream-panel"><svg viewBox="0 0 1000 325" className="mountain-illustration" role="img" aria-label="Freytag story mountain with five stages"><defs><linearGradient id="mountain-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#a1b279" stopOpacity=".3"/><stop offset="1" stopColor="#a1b279" stopOpacity=".03"/></linearGradient></defs><path d="M80 278L285 175L500 42L715 175L920 278Z" fill="url(#mountain-fill)"/><path d="M80 278L285 175L500 42L715 175L920 278" stroke="#778d4f" strokeWidth="6" strokeLinejoin="round" fill="none"/>{[[80, 278], [285, 175], [500, 42], [715, 175], [920, 278]].map(([x, y], i) => <g key={i}><circle cx={x} cy={y} r="18" fill={story.sections[i] ? '#8fa755' : '#fffaf0'} stroke="#75864f" strokeWidth="3"/><text x={x} y={y + 6} textAnchor="middle" fontSize="17" fill={story.sections[i] ? 'white' : '#75864f'}>{i + 1}</text></g>)}</svg><div className="mountain-stages">{STAGES.map((name, i) => <div key={name}><b>{i + 1} · {name}</b><p>{QUESTIONS[i]}</p></div>)}</div></div><div className="mountain-bottom"><Bear pose="Cagentsleep.webp" responsePose="cagent-thinking.webp" variant="review" hints={["How does the ending follow the choice?","Which detail makes your story clearer?"]} message="Your cards have ideas. Now turn them into your own story!"/><button className="purple-button" onClick={onContinue}>Let’s start writing<ChevronRight size={18}/></button></div></div>; }
-export function FinishPage({ story, onChange, onBack, onPublish, onSaveForAnimation, publishing }: {
+export function FinishPage({ author, story, onChange, onBack, onPublish, onSaveForAnimation, publishing }: {
+    author?: string;
     story: Story;
     onChange: (s: Story) => void;
     onBack: () => void;
@@ -98,7 +99,7 @@ export function FinishPage({ story, onChange, onBack, onPublish, onSaveForAnimat
                     <button type="button" className="icon-button" aria-label="Close story animation"
                         onClick={() => animationDialog.current?.close()}><X size={21} aria-hidden="true"/></button>
                 </header>
-                <StoryAnimation story={animationStory} autoPlay/>
+                <StoryAnimation author={author} story={animationStory} autoPlay/>
             </div>
         </dialog>}
     </div>;

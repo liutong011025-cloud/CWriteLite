@@ -1,7 +1,8 @@
 'use client';
 
 import { ArrowLeft, ArrowRight, Boxes, Clapperboard, Pause, Play, RotateCcw, UserRound, Volume2, VolumeX } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { TheatreStage, useStoryScore } from './theatre-stage';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { adventureTopic } from '@/lib/adventure-topics';
 import { STAGES, type CanvasNode, type Character, type StoryCanvas } from '@/lib/types';
 import { useStoryNarration } from './use-story-narration';
@@ -17,7 +18,8 @@ export type AnimatedStory = {
 
 type StageAsset = { id: string; label: string; source?: string; portrait?: string; sprite?: string };
 type StoryPart = { index: number; text: string };
-type StoryPanel = {
+export type StoryPanel = {
+  speaker?: StageAsset; voice?: number; bookend?: boolean;
   caption: string;
   sceneNumber: number;
   partIndex: number;
@@ -120,16 +122,23 @@ function buildPanels(story: AnimatedStory, parts: StoryPart[]): StoryPanel[] {
   return parts.flatMap(({ index, text }, sceneIndex) => {
     const sceneText = words(text);
     const setting = settings.find(asset => mentions(sceneText, asset.label));
-    return captionsFor(text).map(caption => {
+    const lines = text.split(/(\u201c[^\u201d]+\u201d|"[^"]+")/g);
+    return lines.flatMap((line, i) => {
+      const before = words(lines[i-1] || '');
+      const after = words(lines[i+1] || '');
+      const speaker = i % 2 ? cast.find(a => mentions(before.slice(-32), a.label))
+        || cast.find(a => mentions(after.slice(0,32), a.label)) || (cast.length === 1 ? cast[0] : undefined) : undefined;
+      return captionsFor(speaker ? line.slice(1,-1) : line).map(caption => ({caption, speaker}));
+    }).map(({caption, speaker}) => {
       const panelText = words(caption);
       return {
-        caption,
+        caption, speaker, voice: speaker ? cast.indexOf(speaker) + 1 : 0,
         sceneNumber: sceneIndex + 1,
         partIndex: index,
         background: setting?.source || background,
         duration: Math.max(4700, 1600 + Array.from(caption).length * 75),
-        cast: visibleAssets(cast, cast.some(actor => mentions(panelText, actor.label)) ? panelText : sceneText, 3),
-        props: visibleAssets(props, props.some(prop => mentions(panelText, prop.label)) ? panelText : sceneText, 2),
+        cast: Array.from(new Set([...(speaker ? [speaker] : []), ...visibleAssets(cast, sceneText, 4)])).slice(0,4).sort((a,b) => cast.indexOf(a)-cast.indexOf(b)),
+        props: props.filter(prop => mentions(panelText, prop.label)).slice(0,2),
         moving: travelWords.test(caption),
       };
     });
@@ -169,9 +178,18 @@ function StageProp({ asset, left }: { asset: StageAsset; left: number }) {
 
 const actorPositions = [[50], [35, 65], [26, 50, 74]];
 
-export default function StoryAnimation({ story, autoPlay = false }: { story: AnimatedStory; autoPlay?: boolean }) {
+export default function StoryAnimation({ story, author = '', autoPlay = false }: { author?: string; story: AnimatedStory; autoPlay?: boolean }) {
   const parts = useMemo(() => storyParts(story), [story]);
-  const panels = useMemo(() => buildPanels(story, parts), [story, parts]);
+  const scenes = useMemo(() => buildPanels(story, parts), [story, parts]);
+  const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const onReady = useCallback(() => setReady(true), []);
+  const onError = useCallback(() => { setFailed(true); setReady(true); }, []);
+  const panels = useMemo(() => scenes.length ? [
+    {...scenes[0], bookend:true, caption:story.title || 'Untitled Story', duration:3200},
+    ...scenes,
+    {...scenes[scenes.length-1], bookend:true, caption:'The End', duration:4200},
+  ] : [], [scenes, story.title]);
   const [step, setStep] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [ended, setEnded] = useState(false);
@@ -181,6 +199,8 @@ export default function StoryAnimation({ story, autoPlay = false }: { story: Ani
   const remaining = useRef<{ panel: StoryPanel; round: number; milliseconds: number } | null>(null);
   const cursor = Math.min(step, Math.max(0, panels.length - 1));
   const panel = panels[cursor];
+  const [music, setMusic] = useState(true);
+  useStoryScore(playing && ready && music, cursor);
   const panelKey = `${round}:${cursor}`;
   const narrationPhase = narration?.key === panelKey ? narration.phase : undefined;
 
@@ -189,16 +209,16 @@ export default function StoryAnimation({ story, autoPlay = false }: { story: Ani
   }, [autoPlay]);
 
   useEffect(() => {
-    if (readAloud && playing && panel) read(panelKey, panel.caption);
-  }, [panel, panelKey, playing, read, readAloud]);
+    if (ready && readAloud && playing && panel && !panel.bookend) read(panelKey, panel.caption, false, panel.voice);
+  }, [panel, panelKey, playing, read, readAloud, ready]);
 
   useEffect(() => {
     if (readAloud && narrationPhase === 'needs-play') setPlaying(false);
   }, [narrationPhase, readAloud]);
 
   useEffect(() => {
-    if (!playing || !panel) return;
-    if (readAloud && narrationPhase !== 'complete' && narrationPhase !== 'unavailable') return;
+    if (!ready || !playing || !panel) return;
+    if (!panel.bookend && readAloud && narrationPhase !== 'complete' && narrationPhase !== 'unavailable') return;
     const position = remaining.current;
     const matchesPanel = position?.panel === panel && position.round === round;
     const milliseconds = matchesPanel ? position.milliseconds : (readAloud && narrationPhase === 'complete' ? 800 : panel.duration);
@@ -217,20 +237,20 @@ export default function StoryAnimation({ story, autoPlay = false }: { story: Ani
       window.clearTimeout(timer);
       if (!elapsed) remaining.current = { panel, round, milliseconds: Math.max(0, milliseconds - (performance.now() - start)) };
     };
-  }, [cursor, narrationPhase, panel, panels.length, playing, readAloud, round]);
+  }, [cursor, narrationPhase, panel, panels.length, playing, readAloud, round, ready]);
 
   function goTo(index: number) {
     if (index < 0 || index >= panels.length || index === cursor) return;
     remaining.current = null;
     reset();
-    if (playing && readAloud) read(`${round}:${index}`, panels[index].caption, true);
+    if (ready && playing && readAloud && !panels[index].bookend) read(`${round}:${index}`, panels[index].caption, true, panels[index].voice);
     setStep(index);
     setEnded(false);
   }
 
   function replay() {
     reset();
-    if (readAloud) read(`${round + 1}:0`, panels[0].caption, true);
+    remaining.current = null;
     setStep(0);
     setRound(value => value + 1);
     setEnded(false);
@@ -244,14 +264,14 @@ export default function StoryAnimation({ story, autoPlay = false }: { story: Ani
       pause();
       setPlaying(false);
     } else {
-      if (readAloud) read(panelKey, panel.caption, true);
+      if (ready && readAloud && !panel.bookend) read(panelKey, panel.caption, true, panel.voice);
       setPlaying(true);
     }
   }
 
   function toggleNarration() {
     if (readAloud) reset();
-    else if (playing) read(panelKey, panel.caption, true);
+    else if (ready && playing && !panel.bookend) read(panelKey, panel.caption, true, panel.voice);
     setReadAloud(!readAloud);
   }
 
@@ -264,7 +284,9 @@ export default function StoryAnimation({ story, autoPlay = false }: { story: Ani
   if (!panel) return null;
   const stageName = STAGES[panel.partIndex] || `Scene ${panel.sceneNumber}`;
   return <div className="story-animation" role="region" aria-label="Animated story" onKeyDown={onKeyDown}>
-    <div className="story-animation-stage" key={`${round}:${panel.partIndex}`} data-playing={playing} data-action={panel.moving ? 'travel' : 'rest'}>
+    <div className="story-animation-stage" data-playing={playing} data-action={panel.moving ? 'travel' : 'rest'}>
+      {!failed ? <TheatreStage panels={scenes} author={author} title={story.title || 'Untitled Story'} playing={playing}
+        cursor={cursor} round={round} onReady={onReady} onError={onError} /> : <>
       <Scenery source={panel.background} key={panel.background} />
       <span className="story-animation-vignette" aria-hidden="true" />
       <span className="story-animation-scene"><Clapperboard size={15} aria-hidden="true" /> {stageName}</span>
@@ -272,8 +294,9 @@ export default function StoryAnimation({ story, autoPlay = false }: { story: Ani
         {panel.props.map((asset, index) => <StageProp key={asset.id} asset={asset} left={index === 0 ? 12 : 88} />)}
         {panel.cast.map((actor, index) => <StageCharacter key={actor.id} actor={actor} left={actorPositions[panel.cast.length - 1][index]} />)}
       </div>
+      </>}
     </div>
-    <div className="story-animation-caption" aria-live={readAloud && narrationPhase === 'reading' ? 'off' : 'polite'} aria-atomic="true"><p>{panel.caption}</p></div>
+    <div className={failed ? 'story-animation-caption' : 'sr-only'} aria-live={readAloud && narrationPhase === 'reading' ? 'off' : 'polite'} aria-atomic="true"><p>{panel.caption}</p></div>
     <div className="story-animation-controls">
       <button type="button" aria-label="Previous panel" aria-keyshortcuts="ArrowLeft" title="Previous panel" disabled={cursor === 0} onClick={() => goTo(cursor - 1)}><ArrowLeft size={18} aria-hidden="true" /></button>
       <button type="button" className="story-animation-play" onClick={togglePlayback}>
@@ -286,7 +309,8 @@ export default function StoryAnimation({ story, autoPlay = false }: { story: Ani
         {readAloud ? <Volume2 size={17} aria-hidden="true" /> : <VolumeX size={17} aria-hidden="true" />}
         Read aloud
       </button>
-      <span className="story-animation-count">Scene {panel.sceneNumber} of {parts.length}</span>
+      <button type="button" aria-pressed={music} onClick={() => setMusic(value => !value)}>{music ? "Music on" : "Music off"}</button>
+      <span className="story-animation-count">{!ready ? 'Preparing...' : panel.bookend ? (cursor ? 'Credits' : 'Opening') : 'Scene ' + panel.sceneNumber + ' of ' + parts.length}</span>
     </div>
     {readAloud && narrationPhase === 'needs-play' && <p className="story-animation-audio-status" role="status">Press Play to hear the story.</p>}
     {readAloud && narrationPhase === 'unavailable' && <p className="story-animation-audio-status" role="status">Read aloud is unavailable on this device. You can follow the captions.</p>}

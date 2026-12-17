@@ -8,9 +8,9 @@ import { LibraryProgressBoard, LibraryProgressDetails, readWritingProgress } fro
 import StoryAnimation, { isPlayableStory } from './story-animation';
 import './my-library.css';
 
-type Props = { stories: Story[]; mapState?: unknown; onHome:()=>void; onWritingMap:()=>void; onLumina:()=>void; onOpenStory:(story:Story)=>void; onLogout?:()=>void };
+type Props = { author?: string; stories: Story[]; mapState?: unknown; onHome:()=>void; onWritingMap:()=>void; onLumina:()=>void; onOpenStory:(story:Story)=>void; onLogout?:()=>void };
 
-export default function MyLibrary({ stories, mapState, onHome, onWritingMap, onLumina, onOpenStory, onLogout }:Props) {
+export default function MyLibrary({ author, stories, mapState, onHome, onWritingMap, onLumina, onOpenStory, onLogout }:Props) {
   const [kind,setKind] = useState<'story'|'drama'>('story');
   const [dimension,setDimension] = useState(0);
   const [panel,setPanel] = useState<'writing'|'progress'|null>(null);
@@ -78,7 +78,7 @@ export default function MyLibrary({ stories, mapState, onHome, onWritingMap, onL
       {panel==='writing' ? animationStory ? <>
         <button ref={animationBackButton} type="button" className="my-library-animation-back" onClick={() => setAnimationStoryId(null)}><ArrowLeft size={16} aria-hidden="true" /> My Writing</button>
         <h2 id="library-dialog-title">{animationStory.title || 'Untitled'}</h2>
-        <StoryAnimation key={animationStory.id} story={animationStory} autoPlay />
+        <StoryAnimation author={author} key={animationStory.id} story={animationStory} autoPlay />
       </> : <><h2 id="library-dialog-title">My Writing</h2><div className="my-library-tabs" role="group" aria-label="Writing type">{(['story','drama'] as const).map(k=><button key={k} aria-pressed={kind===k} onClick={()=>setKind(k)}>{k==='story'?'Story':'Drama'}</button>)}</div>
         {works.length ? <div className="my-library-shelf">{works.map(s => {
           const playable = kind === 'story' && (s.status === 'published' || s.stage === 'finish') && isPlayableStory(s);
