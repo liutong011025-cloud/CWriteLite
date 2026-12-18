@@ -50,11 +50,12 @@ function SavedStory({ work }: { work: Story }) {
   </div>;
 }
 
-export default function AdventureWorks({ topicName, works, onClose, onResumeDraft, onStartWriting }: {
+export default function AdventureWorks({ topicName, works, drafts, onClose, onResumeDraft, onStartWriting }: {
   topicName: string;
   works: Story[];
   onClose: () => void;
-  onResumeDraft?: () => void;
+  drafts: Story[];
+  onResumeDraft: (draft: Story) => void;
   onStartWriting: (kind: 'story' | 'drama') => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -85,9 +86,10 @@ export default function AdventureWorks({ topicName, works, onClose, onResumeDraf
             {ordered.map(item => <option key={item.id} value={item.id}>{isDrama(item) ? 'Drama' : 'Story'} · {item.title}</option>)}
           </select>
         </label>}
-        {onResumeDraft
-          ? <button type="button" className="outline-button" onClick={onResumeDraft}>Continue writing</button>
-          : <button type="button" className="outline-button" aria-expanded={choosingKind} aria-controls={choiceId} onClick={() => setChoosingKind(open => !open)}>Write again</button>}
+        {drafts.map(draft => <button type="button" key={draft.id} className="outline-button" onClick={()=>onResumeDraft(draft)}>
+          Continue {isDrama(draft)?'Drama':'Story'} · {draft.title || 'Untitled'}
+        </button>)}
+        {drafts.length === 0 && <button type="button" className="outline-button" aria-expanded={choosingKind} aria-controls={choiceId} onClick={() => setChoosingKind(open => !open)}>Write again</button>}
       </div>
       <fieldset id={choiceId} className="adventure-write-again" hidden={!choosingKind}>
         <legend>What would you like to write?</legend>

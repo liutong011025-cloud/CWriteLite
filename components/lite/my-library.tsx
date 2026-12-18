@@ -81,7 +81,7 @@ export default function MyLibrary({ author, stories, mapState, onHome, onWriting
         <StoryAnimation author={author} key={animationStory.id} story={animationStory} autoPlay />
       </> : <><h2 id="library-dialog-title">My Writing</h2><div className="my-library-tabs" role="group" aria-label="Writing type">{(['story','drama'] as const).map(k=><button key={k} aria-pressed={kind===k} onClick={()=>setKind(k)}>{k==='story'?'Story':'Drama'}</button>)}</div>
         {works.length ? <div className="my-library-shelf">{works.map(s => {
-          const playable = kind === 'story' && (s.status === 'published' || s.stage === 'finish') && isPlayableStory(s);
+          const playable = isPlayableStory(s);
           return <div className="my-library-book-row" key={s.id}>
             <button type="button" className="my-library-book" onClick={() => onOpenStory(s)}>
               <strong>{s.title || 'Untitled'}</strong><small>{s.status === 'draft' ? 'Continue draft' : 'Open writing'} →</small>

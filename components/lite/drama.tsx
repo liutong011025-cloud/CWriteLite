@@ -6,12 +6,13 @@ import { toast } from 'sonner';
 import type { Story } from '@/lib/types';
 import { dramaProblems, sceneSettingText, sceneTitle } from '@/lib/drama';
 import { FEATURES } from '@/lib/features';
-import { Bear } from './common';
+import { Bear, Modal } from './common';
+import StoryAnimation, {isPlayableStory} from './story-animation';
 import DramaScenePreview from './drama-scene-preview';
 import DramaVideoPanel from './drama-video';
 export { DramaEditor } from './drama-editor';
 
-export function DramaFinish({story,onBack,onPublish,onRename,publishing}:{story:Story;onBack:()=>Promise<void>;onPublish:()=>Promise<void>;onRename:(title:string)=>Promise<void>;publishing:boolean}) {
+export function DramaFinish({story,author,onSaveForAnimation,onBack,onPublish,onRename,publishing}:{story:Story;author?:string;onSaveForAnimation:()=>Promise<Story>;onBack:()=>Promise<void>;onPublish:()=>Promise<void>;onRename:(title:string)=>Promise<void>;publishing:boolean}) {
     const problems = dramaProblems(story);
     const scenes = story.canvas.drama?.scenes ?? [];
     const published = story.status === 'published';
@@ -24,6 +25,14 @@ export function DramaFinish({story,onBack,onPublish,onRename,publishing}:{story:
     const comic = loadedComic?.title===title ? loadedComic : null;
     const [failure,setFailure] = useState('');
     const [scriptOpen,setScriptOpen] = useState(false);
+    const [animationStory,setAnimationStory]=useState<Story|null>(null);
+    const [savingFilm,setSavingFilm]=useState(false);
+    async function openFilm(){
+        setSavingFilm(true);
+        try{setAnimationStory(await onSaveForAnimation());}
+        catch{toast.error('Could not save your drama. Please try again.');}
+        finally{setSavingFilm(false);}
+    }
     const outdated = published && problems.length>0;
 
     useEffect(()=>{
@@ -107,6 +116,7 @@ export function DramaFinish({story,onBack,onPublish,onRename,publishing}:{story:
                 <section className="cream-panel final-check">
                     {!comic?.archived&&problems.map(p=><p className="error-text" key={p}>{p}</p>)}
                     {FEATURES.dramaVideo&&<DramaVideoPanel storyId={story.id}/>}
+                    <button type='button' className='outline-button' disabled={savingFilm||publishing||!isPlayableStory(story)} onClick={()=>void openFilm()}><Theater size={16}/>{savingFilm?'Saving your drama…':'Play Drama Animation'}</button>
                     {comic?.archived&&<a className="outline-button" href={endpoint+'?download=1'}><Download size={16}/>Download comic</a>}
                     <button type="button" className="outline-button" onClick={download}><Download size={16}/>Download script</button>
                     <button type="button" className="outline-button" disabled={!comic} onClick={()=>window.print()}><Printer size={16}/>Print comic</button>
@@ -115,5 +125,6 @@ export function DramaFinish({story,onBack,onPublish,onRename,publishing}:{story:
                 </section>
             </aside>
         </div>
+        {animationStory&&<Modal title={animationStory.title || 'My drama'} wide onClose={()=>setAnimationStory(null)}><StoryAnimation author={author} story={animationStory} autoPlay/></Modal>}
     </div>;
 }

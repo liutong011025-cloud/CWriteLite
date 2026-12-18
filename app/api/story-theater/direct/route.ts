@@ -53,7 +53,7 @@ export async function POST(req:Request) {
     if(!process.env.FAL_KEY) return fail(503);
     const res=await fetch('https://fal.run/fal-ai/minimax/speech-02-turbo',{
       method:'POST',signal:AbortSignal.timeout(24000),headers:{Authorization:'Key '+process.env.FAL_KEY,'Content-Type':'application/json','X-Fal-Store-IO':'0','X-Fal-Object-Lifecycle-Preference':'{"expiration_duration_seconds":60}'},
-      body:JSON.stringify({text,voice_setting:{voice_id:['Wise_Woman','English_radiant_girl','English_Gentle-voiced_man','English_Upbeat_Woman','English_magnetic_voiced_man'][i],emotion,speed:i?1:0.94,pitch:[0,2,0,1,-1][i]}})
+      body:JSON.stringify({text,voice_setting:{voice_id:['English_expressive_narrator','English_radiant_girl','English_Gentle-voiced_man','English_Upbeat_Woman','English_magnetic_voiced_man'][i],emotion,speed:i?1:0.94,pitch:[0,0,0,0,-1][i]}})
     });
     if(!res.ok) return fail(502);
     const url=new URL((await res.json()).audio.url);

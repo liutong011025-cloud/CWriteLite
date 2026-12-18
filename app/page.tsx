@@ -181,7 +181,7 @@ export default function Page() {
     } await queue.current; }
     async function saveForStoryAnimation() {
         const current = latest.current;
-        if (!current || isDrama(current)) throw new Error('Open a story to play its animation.');
+        if (!current) throw new Error('Open your writing to play its animation.');
         if (!pending.current && !saving.current && queuedSaves.current.has(current.id)) await save(current);
         await flush();
         return current;
@@ -427,7 +427,7 @@ export default function Page() {
  {screen === 'detail' && detail && <><div className="character-detail"><div className="detail-portrait"><PortraitCard character={detail}/></div><section className="cream-panel character-facts"><header><h2>{detail.name}</h2>{characters.some(c=>c.id===detail.id)&&<div><button className="icon-button" aria-label="Edit character" onClick={() => { setEditing(detail); setScreen('studio'); }}><Pencil size={18}/></button><button className="icon-button" aria-label="Delete character" onClick={() => setConfirmDelete(detail)}><Trash2 size={18}/></button></div>}</header><dl>{[['Character type', detail.species], ['Age', detail.age], ['Appearance', detail.appearance], ['Traits', detail.traits], ['Background / Role', detail.background], ['Strength', detail.strength], ['Challenge', detail.challenge]].filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl><div className="character-story-list"><h3>Appeared in {stories.filter(s => s.characterIds.includes(detail.id)).length === 1 ? '1 piece of writing' : `${stories.filter(s => s.characterIds.includes(detail.id)).length} pieces of writing`}</h3>{stories.filter(s => s.characterIds.includes(detail.id)).map(s => <button onClick={() => openStory(s)} key={s.id}><BookOpen size={18}/>{s.title}<ChevronRight size={16}/></button>)}{!stories.some(s => s.characterIds.includes(detail.id)) && <p>A new adventure is waiting.</p>}</div><button className="purple-button" onClick={() => { if (!chosen.includes(detail.id))
             toggle(detail.id); setScreen('characters'); }}><Plus size={16}/>Use in my story</button></section></div></>}
  {['drama-scenes','drama-write'].includes(screen) && story && isDrama(story) && <DramaEditor key={story.id} story={story} characters={characters} onDeleteCharacter={setConfirmDelete} onChange={update} onCreateCharacter={()=>{setStudioReturn('drama-scenes');setEditing(undefined);setScreen('studio');}} onBack={()=>go('map')} onContinue={()=>toStage('drama-finish',true)}/> }
- {screen === 'drama-finish' && story && isDrama(story) && <DramaFinish story={story} onBack={()=>toStage('drama-scenes')} onPublish={publish} onRename={renameDramaTitle} publishing={publishing}/> }
+ {screen === 'drama-finish' && story && isDrama(story) && <DramaFinish author={user.username} onSaveForAnimation={saveForStoryAnimation} story={story} onBack={()=>toStage('drama-scenes')} onPublish={publish} onRename={renameDramaTitle} publishing={publishing}/> }
  {screen === 'canvas' && story && <StoryCanvasPage story={story} characters={characters} onChange={update} onContinue={() => void toStage('write')} onEvent={event}/>}
  {screen === 'mountain' && story && <Mountain story={story} onContinue={() => void toStage('write')}/>}
  {screen === 'write' && story && <WritingPage onBeforeCheck={flush} key={story.id} story={story} onChange={update} onCanvas={() => void toStage('canvas')} onFinish={() => void toStage('finish')} onEvent={event}/>}

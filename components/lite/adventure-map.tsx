@@ -1,4 +1,6 @@
 'use client';
+import { Modal } from './common';
+import { isDrama } from '@/lib/drama';
 import { useEffect, useRef, useState } from 'react';
 import { useVillageLanguage } from '@/hooks/use-village-language';
 import { ADVENTURE_TOPICS, adventureTopic, type AdventureTopicId } from '@/lib/adventure-topics';
@@ -84,7 +86,7 @@ export default function AdventureMap({ unlocked, newlyUnlocked, completed, stori
   }
   const historyTopic = adventureTopic(viewingTopic);
   const history = historyTopic ? publishedByTopic.get(historyTopic.id) : undefined;
-  const historyDraft = historyTopic && drafts.find(draft => draft.canvas.adventureTopic === historyTopic.id);
+  const topicDrafts = drafts.filter(draft => draft.canvas.adventureTopic === historyTopic?.id);
   return <section className="adventure-world-page">
     <aside className="adventure-studio-guide" aria-labelledby="studio-guide-title" lang={language}>
       <div className="adventure-studio-guide-card">
@@ -111,18 +113,20 @@ export default function AdventureMap({ unlocked, newlyUnlocked, completed, stori
       <span className="adventure-ripple ripple-one" aria-hidden="true"/><span className="adventure-ripple ripple-two" aria-hidden="true"/><span className="adventure-ripple ripple-three" aria-hidden="true"/>
       {ADVENTURE_TOPICS.map((topic, i) => {
         const hasWorks = publishedByTopic.has(topic.id);
-        const draft = drafts.find(draft => draft.canvas.adventureTopic === topic.id);
-        const action = hasWorks ? 'view past work' : draft ? 'continue writing' : 'open';
+        const matches = drafts.filter(draft => draft.canvas.adventureTopic === topic.id);
+        const draft = matches[0];
+        const label = matches.length > 1 ? 'Choose a draft' : draft && isDrama(draft) ? 'Continue Drama' : 'Continue Story';
+        const action = hasWorks ? 'view past work' : draft ? label : 'open';
         return <div key={topic.id}>
           {(i > visibleUnlocked || revealing === i) && <span className={`adventure-cloud cloud-variation-${i} ${revealing === i ? 'revealing' : ''}`} style={{left:`${topic.viewX}%`,top:`${topic.viewY}%`}} aria-hidden="true" />}
           {i <= visibleUnlocked && <div className="adventure-topic-position" style={{left:`${topic.x}%`,top:`${topic.y}%`}}>
             <button type="button" className="adventure-sign" aria-label={`${topic.name}, ${action}`} onClick={() => {
-              if (hasWorks) setViewingTopic(topic.id);
+              if (hasWorks || matches.length > 1) setViewingTopic(topic.id);
               else if (draft) onResumeDraft(draft);
               else onExplore(topic.id);
             }}>
               {topic.name}
-              {hasWorks ? <small className="adventure-draft-badge adventure-published-badge">View past work</small> : draft && <small className="adventure-draft-badge">Continue writing</small>}
+              {hasWorks ? <small className="adventure-draft-badge adventure-published-badge">View past work</small> : draft && <small className="adventure-draft-badge">{label}</small>}
             </button>
           </div>}
         </div>;
@@ -130,11 +134,20 @@ export default function AdventureMap({ unlocked, newlyUnlocked, completed, stori
       <button type="button" className="adventure-farm-sign adventure-sign" style={{left:'17%',top:'88%'}} onClick={onFarm}>Home</button>
     </div>
     </div>
+    {!completed && historyTopic && !history?.length && topicDrafts.length > 0 && <Modal title={historyTopic.name} onClose={()=>setViewingTopic(null)}>
+      <h3>Choose a draft</h3>
+      <div style={{display:'grid', gap:12}}>
+        {topicDrafts.map(item=><button type="button" className="outline-button" key={item.id} onClick={()=>onResumeDraft(item)}>
+          Continue {isDrama(item)?'Drama':'Story'} · {item.title || 'Untitled'}
+        </button>)}
+      </div>
+    </Modal>}
     {!completed && historyTopic && history?.length && <AdventureWorks
       key={historyTopic.id}
       topicName={historyTopic.name}
       works={history}
-      onResumeDraft={historyDraft ? () => { setViewingTopic(null); onResumeDraft(historyDraft); } : undefined}
+      drafts={topicDrafts}
+      onResumeDraft={item => { setViewingTopic(null); onResumeDraft(item); }}
       onClose={() => setViewingTopic(null)}
       onStartWriting={kind => { setViewingTopic(null); onStartWriting(historyTopic.id, kind); }}
     />}

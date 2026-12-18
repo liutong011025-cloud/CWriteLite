@@ -44,7 +44,7 @@ function storyParts(story: AnimatedStory): StoryPart[] {
 }
 
 export function isPlayableStory(story: AnimatedStory): boolean {
-  return story.canvas?.writingType !== 'drama' && !story.canvas?.drama && storyParts(story).length > 0;
+  return !!story.canvas?.drama?.scenes?.some(scene => scene.sceneDescription?.trim() || scene.settingDescription?.trim() || scene.notes?.trim() || scene.lines?.some(line => line.text?.trim())) || storyParts(story).length > 0;
 }
 
 function imageSource(value: string | undefined): string | undefined {
@@ -121,6 +121,26 @@ function buildPanels(story: AnimatedStory, parts: StoryPart[]): StoryPanel[] {
   }
   const background = settings.at(-1)?.source || adventureTopic(story.canvas?.adventureTopic)?.background || fallbackBackground;
 
+  const dramaPanels = (story.canvas?.drama?.scenes ?? []).flatMap((scene, index) => {
+    const actors = (scene.actors ?? []).flatMap(a => cast.filter(c => c.id === a.characterId)).slice(0, 4);
+    const description = scene.sceneDescription?.trim() || scene.settingDescription?.trim() || scene.notes?.trim();
+    const lines = [
+      ...(description ? [{text: description, kind: 'action', characterId: ''}] : []),
+      ...(scene.lines ?? []),
+    ];
+    return lines.flatMap(line => {
+      const speaker = line.kind === 'action' ? undefined : cast.find(a => a.id === line.characterId);
+      return captionsFor(line.text ?? '').map(caption => ({
+        caption, speaker, voice: speaker ? cast.indexOf(speaker) + 1 : 0,
+        sceneNumber: index + 1, partIndex: index,
+        background: imageSource(scene.backgroundImageUrl) || background,
+        duration: Math.max(4700, 1600 + Array.from(caption).length * 75),
+        cast: Array.from(new Set([...(speaker ? [speaker] : []), ...actors])).slice(0,4),
+        props: [], moving: travelWords.test(caption),
+      }));
+    });
+  });
+  if (dramaPanels.length) return dramaPanels;
   return parts.flatMap(({ index, text }, sceneIndex) => {
     const sceneText = words(text);
     const setting = settings.find(asset => mentions(sceneText, asset.label));
@@ -178,12 +198,13 @@ function StageProp({ asset, left }: { asset: StageAsset; left: number }) {
   </figure>;
 }
 
-const actorPositions = [[50], [35, 65], [26, 50, 74]];
+const actorPositions = [[50], [35, 65], [26, 50, 74], [17,39,61,83]];
 
 export default function StoryAnimation({ story, author = '', autoPlay = false }: { author?: string; story: AnimatedStory; autoPlay?: boolean }) {
   const parts = useMemo(() => storyParts(story), [story]);
   const raw = useMemo(() => buildPanels(story, parts), [story, parts]);
   const [plan,setPlan]=useState<Direction[]>();
+  const [cloudEnabled,setCloudEnabled]=useState(true);
   const [busy,setBusy]=useState(false);
   const [notice,setNotice]=useState('');
   const scenes=useMemo(()=>plan?raw.map((p,i)=>({...p,direction:plan[i]})):raw,[raw,plan]);
@@ -216,7 +237,7 @@ export default function StoryAnimation({ story, author = '', autoPlay = false }:
   const [ended, setEnded] = useState(false);
   const [round, setRound] = useState(0);
   const [readAloud, setReadAloud] = useState(true);
-  const { state: narration, read, pause, reset } = useStoryNarration(plan ? cloud : undefined);
+  const { state: narration, read, pause, reset } = useStoryNarration(cloudEnabled ? cloud : undefined);
   const remaining = useRef<{ panel: StoryPanel; round: number; milliseconds: number } | null>(null);
   const cursor = Math.min(step, Math.max(0, panels.length - 1));
   const panel = panels[cursor];
@@ -280,8 +301,8 @@ export default function StoryAnimation({ story, author = '', autoPlay = false }:
   }
 
   useEffect(()=>{
-    if(plan && playing && readAloud && cursor<scenes.length) void cloud(round+':'+(cursor+1));
-  },[plan,playing,readAloud,cursor,round,cloud,scenes.length]);
+    if(cloudEnabled && playing && readAloud && cursor<scenes.length) void cloud(round+':'+(cursor+1));
+  },[cloudEnabled,playing,readAloud,cursor,round,cloud,scenes.length]);
   async function direct(){
     if(!plan && !window.confirm('AI Cinema sends story lines to DeepSeek for direction and to MiMo or fal for voice acting. Leave out private details. Restart with AI Cinema?')) return;
     reset();setPlaying(false);setBusy(true);setNotice('');
@@ -356,7 +377,7 @@ export default function StoryAnimation({ story, author = '', autoPlay = false }:
       <button type="button" aria-pressed={music} onClick={() => setMusic(value => !value)}>{music ? "Music on" : "Music off"}</button>
       <span className="story-animation-count">{!ready ? 'Preparing...' : panel.bookend ? (cursor ? 'Credits' : 'Opening') : 'Scene ' + panel.sceneNumber + ' of ' + parts.length}</span>
     </div>
-    <div className="cinema-option"><button type="button" disabled={busy} onClick={direct} aria-pressed={!!plan}>{busy?'Directing scenes...':plan?'Switch to device playback':'AI Cinema · Direction & Voices'}</button><span role="status">{notice}</span></div>
+    <div className="cinema-option"><button type="button" disabled={busy} onClick={direct} aria-pressed={!!plan}>{busy?'Directing scenes...':plan?'Standard direction':'AI Cinema · Smart Direction'}</button><button type="button" aria-pressed={cloudEnabled} onClick={()=>{reset();setCloudEnabled(v=>!v);setNotice('');}}>{cloudEnabled?'Voice: expressive narrator':'Voice: device'}</button><span role="status">{notice}</span></div>
     {readAloud && narrationPhase === 'needs-play' && <p className="story-animation-audio-status" role="status">Press Play to hear the story.</p>}
     {readAloud && narrationPhase === 'unavailable' && <p className="story-animation-audio-status" role="status">Read aloud is unavailable on this device. You can follow the captions.</p>}
   </div>;
