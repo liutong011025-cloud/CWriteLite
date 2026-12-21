@@ -242,7 +242,10 @@
 
 @media print { .story-animation { display: none; } }
 .story-animation .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
-.story-animation-stage:has(iframe) { min-height:0; }
-.finish-animation-dialog:has(iframe) { width:min(1200px, 96vw, 142dvh); }
+.story-animation-stage:has(canvas, iframe) { min-height:0; }
+.finish-animation-dialog:has(canvas, iframe) { width:min(1200px, 96vw, 142dvh); }
 
-.cinema-option{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px;font-size:14px}.cinema-option button{padding:6px 14px;border-radius:18px;background:#395644;color:white;font-weight:700;cursor:pointer}.cinema-option button:disabled{opacity:.7;cursor:wait}
+.story-animation .story-animation-controls .story-animation-export { background: #4a6b55; color: #fffaf0; border-color: #4a6b55; }
+.story-animation .story-animation-controls .story-animation-export:hover:not(:disabled) { background: #375340; }
+
+.cinema-option{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;padding:0 .75rem .65rem;font-size:14px}.cinema-option button{padding:6px 14px;border-radius:18px;background:#395644;color:white;font-weight:700;cursor:pointer}.cinema-option button:disabled{opacity:.7;cursor:wait}
