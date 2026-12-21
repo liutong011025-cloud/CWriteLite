@@ -123,7 +123,7 @@ export default function Page() {
     const latest = useRef<Story | null>(null), pending = useRef<ReturnType<typeof setTimeout> | null>(null), queue = useRef(Promise.resolve()), mapRef = useRef(mapState);
     const chapter = mapState.chapters[mapState.activeChapterIndex] || blankChapter();
     const libraryMapChapter = mapState.chapters[libraryChapter] || blankChapter();
-    const [studioReturn,setStudioReturn]=useState<'characters'|'drama-scenes'|'drama-write'>('characters');
+    const [studioReturn,setStudioReturn]=useState<'characters'|'canvas'|'drama-scenes'|'drama-write'>('characters');
     const [discardDraft,setDiscardDraft]=useState<Story|null>(null),[discardBusy,setDiscardBusy]=useState(false),[growthRetry,setGrowthRetry]=useState<string|null>(null),[growthBusy,setGrowthBusy]=useState(false);
     const refresh = useCallback(async () => { const growthRevision=profileGrowthRevision.current; const data = await api('/api/data'); setUser(data.user); setCharacters(data.characters); setStories(data.stories);
     // A farm read started before growth must not replace the newly grown trees.
@@ -353,11 +353,17 @@ export default function Page() {
         const current = latest.current;
         const draftResult = applySavedCharacterToDraft(current, c, { mode: 'create', context: 'story' });
         if (draftResult.changed && draftResult.story) {
-            update(draftResult.story);
+            const next = draftResult.story;
+            if (studioReturn === 'canvas') {
+                const nodes = next.canvas.nodes;
+                const actor = {id:crypto.randomUUID(),type:'character' as const,label:c.name,imageUrl:c.imageUrl,
+                    characterId:c.id,details:c.traits,x:60+nodes.length%4*220,y:60+Math.floor(nodes.length/4)%2*240};
+                update({...next,canvas:{...next.canvas,nodes:[...nodes,actor]}});
+            } else update(next);
             await flush();
         }
         setEditing(undefined);
-        setScreen('characters');
+        setScreen(studioReturn === 'canvas' ? 'canvas' : 'characters');
         toast.success(draftResult.notice);
     }
     const resume = stories.find(s => s.status === 'draft' && s.chapterIndex === mapState.activeChapterIndex);
@@ -495,7 +501,7 @@ export default function Page() {
             toggle(detail.id); setScreen('characters'); }}><Plus size={16}/>Use in my story</button></section></div></>}
  {['drama-scenes','drama-write'].includes(screen) && story && isDrama(story) && <DramaEditor key={story.id} story={story} characters={characters} onDeleteCharacter={setConfirmDelete} onChange={update} onCreateCharacter={()=>{setStudioReturn('drama-scenes');setEditing(undefined);setScreen('studio');}} onBack={()=>go('map')} onContinue={()=>toStage('drama-finish',true)}/> }
  {screen === 'drama-finish' && story && isDrama(story) && <DramaFinish author={user.username} onSaveForAnimation={saveForStoryAnimation} story={story} onBack={()=>toStage('drama-scenes')} onPublish={publish} onRename={renameDramaTitle} publishing={publishing}/> }
- {screen === 'canvas' && story && <StoryCanvasPage collectedIds={ideaBackpack.collectedIds} story={story} characters={characters} onChange={update} onContinue={() => void toStage('write')} onEvent={event}/>}
+ {screen === 'canvas' && story && <StoryCanvasPage onCreate={()=>{setStudioReturn('canvas');setEditing(undefined);setScreen('studio')}} collectedIds={ideaBackpack.collectedIds} story={story} characters={characters} onChange={update} onContinue={() => void toStage('write')} onEvent={event}/>}
  {screen === 'mountain' && story && <Mountain story={story} onContinue={() => void toStage('write')}/>}
  {screen === 'write' && story && <WritingPage onBeforeCheck={flush} key={story.id} story={story} onChange={update} onCanvas={() => void toStage('canvas')} onFinish={() => void toStage('finish')} onEvent={event}/>}
  {screen === 'finish' && story && <FinishPage author={user.username} story={story} onChange={update} onBack={() => void toStage('write')} onPublish={publish} onSaveForAnimation={saveForStoryAnimation} publishing={publishing}/>}
