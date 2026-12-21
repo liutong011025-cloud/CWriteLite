@@ -1,21 +1,43 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { existsSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import {
+  PERFORMANCE_SCHEMA_VERSION,
+  SCENE_CATALOG_V3,
+  SCENE_CATALOG_VERSION,
   SCENIC_BACKGROUND_CATALOG,
   buildAiDirectorPayload,
   buildCanonicalPanels,
   buildFallbackDirections,
   buildPerformanceTimeline,
   computeStoryPerformanceHash,
+  getSceneCatalogEntryById,
   parseAiDirectorReply,
+  rankSceneCandidatesForScene,
   resolveCueCaptionDisplay,
+  resolveSceneKeyUrl,
+  sanitizeAccentsForRealm,
+  sanitizeWeatherForRealm,
   sha256Hex,
   validatePerformanceTimeline,
   withinAiDirectorLimits,
   type PerformanceStoryInput,
 } from '../lib/story-performance';
-import { computeCameraTransform } from '../lib/story-canvas-renderer';
+import {
+  CANVAS_720P,
+  CANVAS_1080P,
+  CANVAS_HEIGHT,
+  CANVAS_WIDTH,
+  computeCameraTransform,
+  computeRendererScale,
+  computeStormLightningIntensity,
+  computeWeatherStateAtTime,
+  deterministicHash,
+  getRendererMetrics,
+} from '../lib/story-canvas-renderer';
+import { resolveExportProfile } from '../lib/story-video-export';
 import {
   ProxyAssetError,
   fetchSafeProxyImage,
@@ -549,4 +571,391 @@ test('safe image proxy helper enforces HTTPS allowlist, public DNS, MIME sniffin
   assert.equal(seenRedirect, 'error');
   assert.equal(ok.contentType, 'image/png');
   assert.equal(ok.bytes.byteLength, validPng.byteLength);
+});
+
+test('Phase 1 v3 catalog registers all 6 1080p WebP locations + all 8 legacy scenes with valid assets on disk', () => {
+  const phase1Outdoor = ['school-playground', 'enchanted-forest', 'sunny-beach', 'magic-castle'];
+  const phase1Indoor = ['cozy-classroom', 'storybook-bedroom'];
+  const legacyIds = ['rainforest', 'wetlands', 'ocean', 'space', 'polar', 'winter', 'museum', 'farm'];
+
+  assert.equal(PERFORMANCE_SCHEMA_VERSION, 3);
+  assert.equal(SCENE_CATALOG_VERSION, 'v3-phase1');
+  assert.equal(SCENE_CATALOG_V3.length, phase1Outdoor.length + phase1Indoor.length + legacyIds.length);
+
+  for (const id of phase1Outdoor) {
+    const entry = getSceneCatalogEntryById(id);
+    assert.ok(entry, `missing outdoor location ${id}`);
+    assert.equal(entry.realm, 'outdoor');
+    assert.ok(entry.keys.day && entry.keys.sunset && entry.keys.night, `${id} must have day/sunset/night keys`);
+    for (const keyUrl of [entry.keys.day, entry.keys.sunset, entry.keys.night]) {
+      const diskPath = join(process.cwd(), 'public', keyUrl.replace(/^\//, ''));
+      assert.ok(existsSync(diskPath), `missing 1080p WebP asset ${diskPath}`);
+      const kb = statSync(diskPath).size / 1024;
+      assert.ok(kb > 20 && kb < 220, `expected compressed 1080p WebP for ${keyUrl}, got ${kb.toFixed(1)} KB`);
+    }
+    assert.equal(resolveSceneKeyUrl(entry, 'day'), entry.keys.day);
+    assert.equal(resolveSceneKeyUrl(entry, 'sunset'), entry.keys.sunset);
+    assert.equal(resolveSceneKeyUrl(entry, 'night'), entry.keys.night);
+  }
+
+  for (const id of phase1Indoor) {
+    const entry = getSceneCatalogEntryById(id);
+    assert.ok(entry, `missing indoor location ${id}`);
+    assert.equal(entry.realm, 'indoor');
+    assert.ok(entry.windowMask?.windowRect, `${id} must define normalized windowRect`);
+    const { x, y, w, h } = entry.windowMask.windowRect;
+    assert.ok(x > 0 && y > 0 && w > 0.2 && h > 0.2 && x + w <= 1 && y + h <= 1);
+    const diskPath = join(process.cwd(), 'public', entry.keys.day.replace(/^\//, ''));
+    assert.ok(existsSync(diskPath), `missing indoor 1080p WebP asset ${diskPath}`);
+    // Indoor single-base resolves day key while renderer transforms outdoor window sky
+    assert.equal(resolveSceneKeyUrl(entry, 'night'), entry.keys.day);
+  }
+
+  for (const id of legacyIds) {
+    const entry = getSceneCatalogEntryById(id);
+    assert.ok(entry, `legacy scene ${id} must remain registered in v3 catalog`);
+    const diskPath = join(process.cwd(), 'public', entry.keys.day.replace(/^\//, ''));
+    assert.ok(existsSync(diskPath), `legacy asset ${diskPath} must exist`);
+  }
+});
+
+test('realm and weather constraints prevent indoor/underwater/space rain and clip windowed indoor weather', () => {
+  // Underwater and space MUST disable all precipitation and outdoor seasonal accents
+  for (const realm of ['underwater', 'space'] as const) {
+    assert.equal(sanitizeWeatherForRealm('rain', realm, false), 'clear');
+    assert.equal(sanitizeWeatherForRealm('storm', realm, false), 'clear');
+    assert.equal(sanitizeWeatherForRealm('snow', realm, false), 'clear');
+    assert.deepEqual(sanitizeAccentsForRealm(['autumn_leaves', 'cherry_blossoms', 'fireflies'], realm, false), []);
+
+    const plan = computeWeatherStateAtTime({
+      weather: 'storm',
+      realm,
+      hasWindowMask: false,
+      timeOfDay: 'night',
+      accents: ['autumn_leaves', 'fireflies'],
+      seed: 42,
+      time: 2.5,
+    });
+    assert.equal(plan.effectiveWeather, 'clear');
+    assert.equal(plan.precipitationEnabled, false);
+    assert.equal(plan.rainStreakCount, 0);
+    assert.equal(plan.rippleCount, 0);
+    assert.equal(plan.lightningIntensity, 0);
+  }
+
+  // Indoor WITHOUT windowMask (e.g. museum): never rains inside!
+  assert.equal(sanitizeWeatherForRealm('rain', 'indoor', false), 'clear');
+  assert.equal(sanitizeWeatherForRealm('snow', 'indoor', false), 'clear');
+  assert.deepEqual(sanitizeAccentsForRealm(['autumn_leaves', 'cherry_blossoms'], 'indoor', false), []);
+  const closedRoomPlan = computeWeatherStateAtTime({
+    weather: 'rain',
+    realm: 'indoor',
+    hasWindowMask: false,
+    timeOfDay: 'day',
+    accents: ['autumn_leaves'],
+    seed: 99,
+    time: 1.2,
+  });
+  assert.equal(closedRoomPlan.effectiveWeather, 'clear');
+  assert.equal(closedRoomPlan.precipitationEnabled, false);
+  assert.equal(closedRoomPlan.rainStreakCount, 0);
+
+  // Indoor WITH windowMask (classroom/bedroom): strictly clipped to window, ZERO interior ground ripples
+  const windowedPlan = computeWeatherStateAtTime({
+    weather: 'rain',
+    realm: 'indoor',
+    hasWindowMask: true,
+    timeOfDay: 'night',
+    accents: ['cherry_blossoms'],
+    seed: 99,
+    time: 1.2,
+  });
+  assert.equal(windowedPlan.effectiveWeather, 'rain');
+  assert.equal(windowedPlan.clippedToWindow, true);
+  assert.ok(windowedPlan.rainStreakCount > 0, 'rain should render outside through the window');
+  assert.equal(windowedPlan.rippleCount, 0, 'no ground splash ripples inside an indoor room');
+
+  // Outdoor storm produces deterministic streaks, ground ripples, and bounded damped lightning
+  const stormPlanA = computeWeatherStateAtTime({
+    weather: 'storm',
+    realm: 'outdoor',
+    hasWindowMask: false,
+    timeOfDay: 'night',
+    accents: ['fireflies'],
+    seed: 12345,
+    time: 3.14,
+  });
+  const stormPlanB = computeWeatherStateAtTime({
+    weather: 'storm',
+    realm: 'outdoor',
+    hasWindowMask: false,
+    timeOfDay: 'night',
+    accents: ['fireflies'],
+    seed: 12345,
+    time: 3.14,
+  });
+  assert.deepEqual(stormPlanA, stormPlanB, 'weather state must be deterministic for seed + time');
+  assert.ok(stormPlanA.rainStreakCount > 100);
+  assert.ok(stormPlanA.rippleCount > 15);
+  assert.equal(deterministicHash(12345, 7, 31), deterministicHash(12345, 7, 31));
+
+  // Verify storm lightning triggers smoothly and stays damped <= 0.55 across a full cycle
+  let peakFlash = 0;
+  for (let ms = 0; ms <= 5000; ms += 25) {
+    const val = computeStormLightningIntensity(12345, ms / 1000);
+    assert.ok(val >= 0 && val <= 0.55);
+    if (val > peakFlash) peakFlash = val;
+  }
+  assert.ok(peakFlash > 0.2, 'storm lightning should trigger a damped flash during a cycle');
+});
+
+test('2-stage bilingual EN/ZH matching ranks Top-4 candidates, preserves continuity, and respects backgroundLocked', () => {
+  // Bilingual EN & ZH location ranking
+  const zhPlayground = rankSceneCandidatesForScene({ sceneText: '小美在陽光下的校園操場盪鞦韆。', topK: 4 });
+  assert.equal(zhPlayground.length, 4);
+  assert.equal(zhPlayground[0].entry.id, 'school-playground');
+
+  const zhClassroom = rankSceneCandidatesForScene({ sceneText: '窗外下著大雨，大家安靜地在溫馨教室裡上課看黑板。', topK: 4 });
+  assert.equal(zhClassroom[0].entry.id, 'cozy-classroom');
+
+  const zhBedroom = rankSceneCandidatesForScene({ sceneText: '夜深了，小明躺在溫暖的臥室床上看著窗外星空。', topK: 4 });
+  assert.equal(zhBedroom[0].entry.id, 'storybook-bedroom');
+
+  const enCastle = rankSceneCandidatesForScene({ sceneText: 'The brave knight stood before the magic castle tower at sunset.', topK: 4 });
+  assert.equal(enCastle[0].entry.id, 'magic-castle');
+
+  const enBeach = rankSceneCandidatesForScene({ sceneText: 'We built a sandcastle on the sunny beach near the red lighthouse.', topK: 4 });
+  assert.equal(enBeach[0].entry.id, 'sunny-beach');
+
+  // Continuity: unspecified scene carries previousLocationId
+  const story: PerformanceStoryInput = {
+    id: 'story_bilingual_v3',
+    title: '雨後的魔法冒險',
+    sections: [
+      '放學後，小狐狸來到校園操場看夕陽，天空飄著秋天的楓葉。',
+      '小狐狸輕聲說：「我們明天還要一起玩！」',
+      '回到溫馨教室裡，窗外突然下起大雨，但室內非常溫暖。',
+    ],
+    characterSnapshots: [{ id: 'fox', name: '小狐狸', imageUrl: '/dramacharacter/Fox Vendor.webp' }],
+  };
+  const panels = buildCanonicalPanels(story);
+  const payload = buildAiDirectorPayload(story, panels);
+  assert.equal(payload.catalogVersion, SCENE_CATALOG_VERSION);
+  assert.equal(payload.scenes.length, 3);
+  for (const sc of payload.scenes) {
+    assert.equal(sc.locationCandidates.length, 4, 'Stage 1 must pass Top-4 candidates per scene');
+  }
+  assert.equal(payload.scenes[0].locationCandidates[0].id, 'school-playground');
+  assert.equal(payload.scenes[1].locationCandidates[0].id, 'school-playground', 'continuity keeps scene 1 in school-playground');
+  assert.equal(payload.scenes[2].locationCandidates[0].id, 'cozy-classroom');
+
+  // Stage-2 reply: Scene 1 omits locationId (null) -> server carries over school-playground!
+  const aiReply = JSON.stringify({
+    audioMood: 'gentle',
+    scenes: [
+      {
+        sceneId: 'scene-0',
+        locationId: 'school-playground',
+        timeOfDay: 'sunset',
+        weather: 'clear',
+        lighting: 'warm_sunlight',
+        transition: 'fade',
+        audioMood: 'playful',
+        accents: ['autumn_leaves'],
+      },
+      {
+        sceneId: 'scene-1',
+        locationId: null,
+        timeOfDay: 'sunset',
+        weather: 'clear',
+        lighting: 'warm_sunlight',
+        transition: 'cut',
+        audioMood: 'gentle',
+        accents: ['autumn_leaves'],
+      },
+      {
+        sceneId: 'scene-2',
+        locationId: 'cozy-classroom',
+        timeOfDay: 'night',
+        weather: 'rain',
+        lighting: 'neutral',
+        transition: 'iris',
+        audioMood: 'gentle',
+        accents: [],
+      },
+    ],
+    cues: panels.map(() => ({
+      emotion: 'happy',
+      motion: 'none',
+      zoom: 1.06,
+      cameraShot: 'wide',
+      cameraFocusActorId: null,
+      cameraShake: 'none',
+      lighting: 'warm_sunlight',
+      sfx: 'none',
+      reactions: [],
+    })),
+  });
+
+  const plan = parseAiDirectorReply(aiReply, panels);
+  assert.ok(plan);
+  const timeline = buildPerformanceTimeline({
+    story,
+    panels,
+    directorPlan: plan,
+    source: 'ai',
+    inputHash: computeStoryPerformanceHash(story),
+  });
+  assert.equal(timeline.version, 3);
+  assert.equal(timeline.catalogVersion, SCENE_CATALOG_VERSION);
+  assert.equal(timeline.scenes[0].locationId, 'school-playground');
+  assert.equal(timeline.scenes[0].bg, '/scenes/v3/school-playground/sunset.webp');
+  assert.deepEqual(timeline.scenes[0].accents, ['autumn_leaves']);
+  // Carried over from scene 0!
+  assert.equal(timeline.scenes[1].locationId, 'school-playground');
+  assert.equal(timeline.scenes[1].bg, '/scenes/v3/school-playground/sunset.webp');
+  // Indoor classroom with windowMask preserves rain for window-only rendering!
+  assert.equal(timeline.scenes[2].locationId, 'cozy-classroom');
+  assert.equal(timeline.scenes[2].realm, 'indoor');
+  assert.equal(timeline.scenes[2].bg, '/scenes/v3/cozy-classroom/day.webp');
+  assert.equal(timeline.scenes[2].weather, 'rain');
+  assert.ok(timeline.scenes[2].windowMask?.windowRect);
+
+  // backgroundLocked MUST never be overridden by LLM locationId
+  const lockedStory: PerformanceStoryInput = {
+    id: 'story_locked_bg',
+    title: 'My Custom Drawing',
+    sections: ['Alice walked across the school playground at night.'],
+    canvas: {
+      writingType: 'story',
+      nodes: [{ id: 's1', type: 'setting', label: 'playground', imageUrl: '/custom-student-bg.webp', x: 0, y: 0 }],
+    },
+    characterSnapshots: [{ id: 'alice', name: 'Alice', imageUrl: '/alice.png' }],
+  };
+  const lockedPanels = buildCanonicalPanels(lockedStory);
+  assert.equal(lockedPanels[0].backgroundLocked, true);
+  const lockedPlan = parseAiDirectorReply(
+    JSON.stringify({
+      audioMood: 'playful',
+      scenes: [{ sceneId: 'scene-0', locationId: 'magic-castle', timeOfDay: 'night', weather: 'snow', lighting: 'night_blue', transition: 'fade', audioMood: 'playful', accents: [] }],
+      cues: [{ emotion: 'happy', motion: 'none', zoom: 1.05 }],
+    }),
+    lockedPanels,
+  );
+  assert.ok(lockedPlan);
+  const lockedTimeline = buildPerformanceTimeline({
+    story: lockedStory,
+    panels: lockedPanels,
+    directorPlan: lockedPlan,
+    source: 'ai',
+    inputHash: computeStoryPerformanceHash(lockedStory),
+  });
+  assert.equal(lockedTimeline.scenes[0].bg, '/custom-student-bg.webp', 'locked background must not be replaced');
+});
+
+test('validatePerformanceTimeline remains backward-compatible with persisted v1 and v2 timelines', () => {
+  const legacyV2 = {
+    version: 2,
+    source: 'ai',
+    inputHash: 'v2hash999',
+    title: 'V2 Ocean Tale',
+    author: 'May',
+    titleKicker: 'ANIMATED STORY THEATER',
+    mode: 'story',
+    styleId: 'watercolor_storybook',
+    audioMood: 'mysterious',
+    subtitleMode: 'auto_smart',
+    titleBg: '/adventure/scene-ocean.webp',
+    titleAct: { start: 0, end: 3.2 },
+    creditsAct: { start: 8.2, end: 12.4 },
+    totalDuration: 12.4,
+    creditsCast: [],
+    scenes: [
+      {
+        id: 'scene-0',
+        sceneNumber: 1,
+        partIndex: 0,
+        name: 'Deep Reef',
+        mode: 'story',
+        start: 3.2,
+        end: 8.2,
+        bg: '/adventure/scene-ocean.webp',
+        shotType: 'establishing_wide',
+        lighting: 'magical_glow',
+        transition: 'iris',
+        audioMood: 'mysterious',
+        fx: ['fireflies'],
+        kenBurns: { z0: 1.01, z1: 1.06, x0: 0, x1: -10, y0: 0, y1: 0 },
+        actors: [],
+        props: [],
+      },
+    ],
+    cues: [
+      {
+        id: 'cue-0',
+        sceneId: 'scene-0',
+        start: 3.2,
+        end: 8.2,
+        durationMs: 5000,
+        kind: 'narration',
+        speakerId: null,
+        actorId: null,
+        speakerName: null,
+        voice: 0,
+        caption: 'Whales swam past the coral reef.',
+        bubble: null,
+        subtitle: 'Whales swam past the coral reef.',
+        emotion: 'neutral',
+        motion: 'none',
+        zoom: 1.05,
+        cameraShot: 'wide',
+        cameraFocusActorId: null,
+        cameraPanX: 0,
+        cameraPanY: 0,
+        cameraZoom: 1.05,
+        cameraShake: 'none',
+        lighting: 'magical_glow',
+        sfx: 'sparkle',
+        reactions: [],
+        acting: { emotion: 'idle_calm', emote: 'none', motion: 'none' },
+      },
+    ],
+  };
+
+  const validated = validatePerformanceTimeline(legacyV2);
+  assert.ok(validated);
+  assert.equal(validated.version, 2);
+  assert.equal(validated.catalogVersion, 'legacy-v2');
+  assert.ok(Number.isInteger(validated.seed) && validated.seed > 0);
+  assert.equal(validated.scenes[0].locationId, 'ocean');
+  assert.equal(validated.scenes[0].realm, 'underwater');
+  assert.equal(validated.scenes[0].weather, 'clear');
+  assert.deepEqual(validated.scenes[0].accents, [], 'underwater v2 scene strips fireflies');
+});
+
+test('1080p renderer defaults and proportional 720p <-> 1080p scaling & export profiles are exact', () => {
+  assert.equal(CANVAS_WIDTH, 1920);
+  assert.equal(CANVAS_HEIGHT, 1080);
+  assert.deepEqual(CANVAS_1080P, { width: 1920, height: 1080 });
+  assert.deepEqual(CANVAS_720P, { width: 1280, height: 720 });
+
+  assert.equal(computeRendererScale(1280, 720), 1);
+  assert.equal(computeRendererScale(1920, 1080), 1.5);
+
+  const m720 = getRendererMetrics(1280, 720);
+  const m1080 = getRendererMetrics(1920, 1080);
+  assert.equal(m1080.bubbleFontSize, Math.round(m720.bubbleFontSize * 1.5));
+  assert.equal(m1080.subtitleFontSize, Math.round(m720.subtitleFontSize * 1.5));
+  assert.equal(m1080.titleFontSize, Math.round(m720.titleFontSize * 1.5));
+  assert.equal(m1080.sceneBadgeFontSize, Math.round(m720.sceneBadgeFontSize * 1.5));
+  assert.ok(m1080.rainLineWidth > m720.rainLineWidth);
+  assert.ok(m1080.snowBaseRadius > m720.snowBaseRadius);
+
+  const p1080 = resolveExportProfile('1080p');
+  const p720 = resolveExportProfile('720p');
+  assert.equal(p1080.width, 1920);
+  assert.equal(p1080.height, 1080);
+  assert.ok(p1080.videoBitsPerSecond > p720.videoBitsPerSecond);
+  assert.equal(p720.width, 1280);
+  assert.equal(p720.height, 720);
 });

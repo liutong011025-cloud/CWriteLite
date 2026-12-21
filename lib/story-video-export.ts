@@ -1,11 +1,13 @@
 import { scheduleTimelineAudioBed } from './story-audio-engine';
 import {
-  CANVAS_HEIGHT,
-  CANVAS_WIDTH,
+  CANVAS_720P,
+  CANVAS_1080P,
   drawFrame,
   loadTimelineAssets,
 } from './story-canvas-renderer';
 import type { PerformanceCue, PerformanceTimeline } from './story-performance';
+
+export type VideoExportResolution = '1080p' | '720p';
 
 export type VideoExportFormat = {
   mimeType: string;
@@ -17,7 +19,34 @@ export type VideoExportProbe =
   | { supported: true; format: VideoExportFormat }
   | { supported: false; reason: string };
 
+export const VIDEO_EXPORT_PROFILES: Record<
+  VideoExportResolution,
+  { width: number; height: number; videoBitsPerSecond: number; audioBitsPerSecond: number }
+> = {
+  '1080p': {
+    width: CANVAS_1080P.width,
+    height: CANVAS_1080P.height,
+    videoBitsPerSecond: 6_500_000,
+    audioBitsPerSecond: 128_000,
+  },
+  '720p': {
+    width: CANVAS_720P.width,
+    height: CANVAS_720P.height,
+    videoBitsPerSecond: 3_500_000,
+    audioBitsPerSecond: 128_000,
+  },
+};
+
+export function resolveExportProfile(resolution: VideoExportResolution = '1080p') {
+  return VIDEO_EXPORT_PROFILES[resolution] ?? VIDEO_EXPORT_PROFILES['1080p'];
+}
+
+// Prefer 1080p-capable H.264 Level 4.0 profiles (High / Main / Constrained Baseline) first,
+// then Level 3.0 & generic MP4, then WebM fallbacks.
 const PREFERRED_MIME_CANDIDATES: ReadonlyArray<VideoExportFormat> = [
+  { mimeType: 'video/mp4;codecs=avc1.640028,mp4a.40.2', extension: 'mp4', label: 'MP4' },
+  { mimeType: 'video/mp4;codecs=avc1.4D4028,mp4a.40.2', extension: 'mp4', label: 'MP4' },
+  { mimeType: 'video/mp4;codecs=avc1.42E028,mp4a.40.2', extension: 'mp4', label: 'MP4' },
   { mimeType: 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', extension: 'mp4', label: 'MP4' },
   { mimeType: 'video/mp4;codecs=avc1.42001E,mp4a.40.2', extension: 'mp4', label: 'MP4' },
   { mimeType: 'video/mp4;codecs=avc1,mp4a.40.2', extension: 'mp4', label: 'MP4' },
@@ -164,174 +193,81 @@ function createOfflineVoiceSynthesizer() {
   };
 }
 
-export async function exportTimelineVideo(params: {
+type DecodedVoiceClip = { cue: PerformanceCue; buffer: AudioBuffer; playbackRate: number };
+
+async function resumeAudioContextSafely(audioCtx: AudioContext): Promise<void> {
+  if (audioCtx.state !== 'suspended') return;
+  await Promise.race([
+    audioCtx.resume().catch(() => {}),
+    new Promise<void>((resolve) => {
+      window.setTimeout(resolve, 400);
+    }),
+  ]);
+}
+
+async function recordTimelineAtResolution(params: {
   timeline: PerformanceTimeline;
-  includeMusic?: boolean;
-  includeVoice?: boolean;
-  fetchVoiceBlob?: (cue: PerformanceCue) => Promise<Blob | null>;
+  assets: ReadonlyMap<string, HTMLImageElement>;
+  format: VideoExportFormat;
+  resolution: VideoExportResolution;
+  includeMusic: boolean;
+  decodedVoices: readonly DecodedVoiceClip[];
   onProgress?: (percent: number, phase: string) => void;
   signal?: AbortSignal;
-}): Promise<{
-  blob: Blob;
-  filename: string;
-  format: VideoExportFormat;
-  voiceTrackSource: 'cloud' | 'local-wasm' | 'mixed' | 'none';
-}> {
-  const {
-    timeline,
-    includeMusic = true,
-    includeVoice = true,
-    fetchVoiceBlob,
-    onProgress,
-    signal,
-  } = params;
-  const probe = probeVideoExportSupport();
-  if (!probe.supported) {
-    throw new Error(probe.reason);
-  }
-
-  if (signal?.aborted) {
-    throw new DOMException('Export cancelled.', 'AbortError');
-  }
-
-  const format = probe.format;
-  onProgress?.(2, 'Loading stage artwork…');
-  const assets = await loadTimelineAssets(timeline, signal);
-  if (signal?.aborted) {
-    throw new DOMException('Export cancelled.', 'AbortError');
-  }
+}): Promise<{ blob: Blob; width: number; height: number; resolution: VideoExportResolution }> {
+  const { timeline, assets, format, resolution, includeMusic, decodedVoices, onProgress, signal } = params;
+  const profile = resolveExportProfile(resolution);
 
   const canvas = document.createElement('canvas');
-  canvas.width = CANVAS_WIDTH;
-  canvas.height = CANVAS_HEIGHT;
+  canvas.width = profile.width;
+  canvas.height = profile.height;
   const ctx = canvas.getContext('2d');
   if (!ctx) {
-    throw new Error('Could not initialize 2D canvas for video export.');
+    throw new Error(`Could not initialize ${resolution} 2D canvas for video export.`);
   }
 
   // Draw initial frame before starting MediaRecorder
-  drawFrame(ctx, timeline, 0, assets);
-
-  let audioCtx: AudioContext | null = null;
-  let audioDest: MediaStreamAudioDestinationNode | null = null;
-  const decodedVoices: Array<{ cue: PerformanceCue; buffer: AudioBuffer; playbackRate: number }> = [];
-  let cloudVoiceCount = 0;
-  let localVoiceCount = 0;
-  const offlineSynth = includeVoice ? createOfflineVoiceSynthesizer() : null;
-
-  if (typeof window.AudioContext !== 'undefined') {
-    try {
-      audioCtx = new AudioContext();
-      if (audioCtx.state === 'suspended') {
-        await audioCtx.resume().catch(() => {});
-      }
-      audioDest = audioCtx.createMediaStreamDestination();
-
-      if (includeVoice) {
-        onProgress?.(6, 'Preparing narration & character voices…');
-        for (let i = 0; i < timeline.cues.length; i++) {
-          if (signal?.aborted) throw new DOMException('Export cancelled.', 'AbortError');
-          const cue = timeline.cues[i];
-          let gotVoice = false;
-
-          if (fetchVoiceBlob) {
-            try {
-              const blob = await fetchVoiceBlob(cue);
-              if (blob) {
-                const arrayBuf = await blob.arrayBuffer();
-                const decoded = await audioCtx.decodeAudioData(arrayBuf.slice(0));
-                decodedVoices.push({ cue, buffer: decoded, playbackRate: 1 });
-                cloudVoiceCount += 1;
-                gotVoice = true;
-              }
-            } catch {
-              // Fall through to bundled local WASM narration engine
-            }
-          }
-
-          if (!gotVoice && offlineSynth) {
-            const localBuffer = await offlineSynth.synthesize(audioCtx, cue.caption, signal);
-            if (localBuffer) {
-              const rate = LOCAL_VOICE_RATES[(cue.voice || 0) % LOCAL_VOICE_RATES.length];
-              decodedVoices.push({ cue, buffer: localBuffer, playbackRate: rate });
-              localVoiceCount += 1;
-            }
-          }
-        }
-      }
-    } catch {
-      if (audioCtx) {
-        void audioCtx.close().catch(() => {});
-      }
-      audioCtx = null;
-      audioDest = null;
-    } finally {
-      offlineSynth?.dispose();
-    }
-  } else {
-    offlineSynth?.dispose();
-  }
-
-  if (signal?.aborted) {
-    if (audioCtx) void audioCtx.close().catch(() => {});
-    throw new DOMException('Export cancelled.', 'AbortError');
-  }
+  drawFrame(ctx, timeline, 0, assets, { width: profile.width, height: profile.height });
 
   const fps = 30;
   const videoStream = canvas.captureStream(fps);
   const tracks: MediaStreamTrack[] = [...videoStream.getVideoTracks()];
 
-  if (audioCtx && audioDest && (includeMusic || decodedVoices.length > 0)) {
-    const baseStart = audioCtx.currentTime + 0.05;
-    scheduleTimelineAudioBed(audioCtx, audioDest, timeline, {
-      includeMusic,
-      includeSfx: true,
-      baseStart,
-    });
-    for (const { cue, buffer, playbackRate } of decodedVoices) {
-      const source = audioCtx.createBufferSource();
-      source.buffer = buffer;
-      source.playbackRate.value = playbackRate;
-      const gain = audioCtx.createGain();
-      gain.gain.value = 0.96;
-      source.connect(gain).connect(audioDest);
-      const maxPlayDur = Math.max(0.25, cue.end - cue.start);
-      const maxBufferDur = Math.min(buffer.duration, maxPlayDur * Math.max(0.5, playbackRate));
-      source.start(baseStart + cue.start, 0, maxBufferDur);
-    }
-    tracks.push(...audioDest.stream.getAudioTracks());
-  }
+  let audioCtx: AudioContext | null = null;
+  let audioDest: MediaStreamAudioDestinationNode | null = null;
 
-  const voiceTrackSource: 'cloud' | 'local-wasm' | 'mixed' | 'none' =
-    cloudVoiceCount > 0 && localVoiceCount > 0
-      ? 'mixed'
-      : cloudVoiceCount > 0
-        ? 'cloud'
-        : localVoiceCount > 0
-          ? 'local-wasm'
-          : 'none';
+  if (typeof window.AudioContext !== 'undefined' && (includeMusic || decodedVoices.length > 0)) {
+    try {
+      audioCtx = new AudioContext();
+      await resumeAudioContextSafely(audioCtx);
+      audioDest = audioCtx.createMediaStreamDestination();
+      const baseStart = audioCtx.currentTime + 0.05;
+      scheduleTimelineAudioBed(audioCtx, audioDest, timeline, {
+        includeMusic,
+        includeSfx: true,
+        baseStart,
+      });
+      for (const { cue, buffer, playbackRate } of decodedVoices) {
+        const source = audioCtx.createBufferSource();
+        source.buffer = buffer;
+        source.playbackRate.value = playbackRate;
+        const gain = audioCtx.createGain();
+        gain.gain.value = 0.96;
+        source.connect(gain).connect(audioDest);
+        const maxPlayDur = Math.max(0.25, cue.end - cue.start);
+        const maxBufferDur = Math.min(buffer.duration, maxPlayDur * Math.max(0.5, playbackRate));
+        source.start(baseStart + cue.start, 0, maxBufferDur);
+      }
+      tracks.push(...audioDest.stream.getAudioTracks());
+    } catch {
+      if (audioCtx) void audioCtx.close().catch(() => {});
+      audioCtx = null;
+      audioDest = null;
+    }
+  }
 
   const combinedStream = new MediaStream(tracks);
   const chunks: BlobPart[] = [];
-  const recorder = new MediaRecorder(combinedStream, {
-    mimeType: format.mimeType,
-    videoBitsPerSecond: 3_500_000,
-    audioBitsPerSecond: 128_000,
-  });
-
-  const stopped = new Promise<Blob>((resolve, reject) => {
-    recorder.ondataavailable = (event) => {
-      if (event.data && event.data.size > 0) chunks.push(event.data);
-    };
-    recorder.onerror = () => reject(new Error('Video recording failed.'));
-    recorder.onstop = () => {
-      if (signal?.aborted) {
-        reject(new DOMException('Export cancelled.', 'AbortError'));
-        return;
-      }
-      resolve(new Blob(chunks, { type: format.mimeType }));
-    };
-  });
 
   const cleanup = () => {
     for (const track of combinedStream.getTracks()) {
@@ -346,6 +282,37 @@ export async function exportTimelineVideo(params: {
       audioCtx = null;
     }
   };
+
+  let recorder: MediaRecorder;
+  try {
+    recorder = new MediaRecorder(combinedStream, {
+      mimeType: format.mimeType,
+      videoBitsPerSecond: profile.videoBitsPerSecond,
+      audioBitsPerSecond: profile.audioBitsPerSecond,
+    });
+  } catch (err) {
+    cleanup();
+    throw err;
+  }
+
+  const stopped = new Promise<Blob>((resolve, reject) => {
+    recorder.ondataavailable = (event) => {
+      if (event.data && event.data.size > 0) chunks.push(event.data);
+    };
+    recorder.onerror = () => reject(new Error(`Video recording failed at ${resolution}.`));
+    recorder.onstop = () => {
+      if (signal?.aborted) {
+        reject(new DOMException('Export cancelled.', 'AbortError'));
+        return;
+      }
+      const blob = new Blob(chunks, { type: format.mimeType });
+      if (blob.size === 0) {
+        reject(new Error(`Empty video buffer at ${resolution}.`));
+        return;
+      }
+      resolve(blob);
+    };
+  });
 
   try {
     recorder.start(250);
@@ -372,10 +339,10 @@ export async function exportTimelineVideo(params: {
         if (signal?.aborted) return;
         const elapsedSec = (performance.now() - startWall) / 1000;
         const clampedSec = Math.min(totalSec, elapsedSec);
-        drawFrame(ctx, timeline, clampedSec, assets);
+        drawFrame(ctx, timeline, clampedSec, assets, { width: profile.width, height: profile.height });
 
         const pct = Math.min(99, Math.max(10, Math.round(10 + (clampedSec / totalSec) * 89)));
-        onProgress?.(pct, `Recording ${format.label}… ${pct}%`);
+        onProgress?.(pct, `Recording ${resolution} ${format.label}… ${pct}%`);
 
         if (elapsedSec >= totalSec) {
           signal?.removeEventListener('abort', onAbort);
@@ -392,12 +359,169 @@ export async function exportTimelineVideo(params: {
       recorder.stop();
     }
     const blob = await stopped;
-    onProgress?.(100, `Saved ${format.label}`);
-    const filename = sanitizeDownloadFilename(timeline.title, format.extension);
-    return { blob, filename, format, voiceTrackSource };
+    return { blob, width: profile.width, height: profile.height, resolution };
   } finally {
     cleanup();
   }
+}
+
+export async function exportTimelineVideo(params: {
+  timeline: PerformanceTimeline;
+  resolution?: VideoExportResolution;
+  includeMusic?: boolean;
+  includeVoice?: boolean;
+  fetchVoiceBlob?: (cue: PerformanceCue) => Promise<Blob | null>;
+  onProgress?: (percent: number, phase: string) => void;
+  signal?: AbortSignal;
+}): Promise<{
+  blob: Blob;
+  filename: string;
+  format: VideoExportFormat;
+  voiceTrackSource: 'cloud' | 'local-wasm' | 'mixed' | 'none';
+  width: number;
+  height: number;
+  resolution: VideoExportResolution;
+  fellBackTo720p: boolean;
+}> {
+  const {
+    timeline,
+    resolution = '1080p',
+    includeMusic = true,
+    includeVoice = true,
+    fetchVoiceBlob,
+    onProgress,
+    signal,
+  } = params;
+  const probe = probeVideoExportSupport();
+  if (!probe.supported) {
+    throw new Error(probe.reason);
+  }
+
+  if (signal?.aborted) {
+    throw new DOMException('Export cancelled.', 'AbortError');
+  }
+
+  const format = probe.format;
+  onProgress?.(2, 'Loading 1080p stage artwork…');
+  const assets = await loadTimelineAssets(timeline, signal);
+  if (signal?.aborted) {
+    throw new DOMException('Export cancelled.', 'AbortError');
+  }
+
+  // Decode narration & character voices once so a 1080p -> 720p retry reuses decoded clips.
+  const decodedVoices: DecodedVoiceClip[] = [];
+  let cloudVoiceCount = 0;
+  let localVoiceCount = 0;
+  const offlineSynth = includeVoice ? createOfflineVoiceSynthesizer() : null;
+
+  if (includeVoice && typeof window.AudioContext !== 'undefined') {
+    let decodeCtx: AudioContext | null = null;
+    try {
+      decodeCtx = new AudioContext();
+      await resumeAudioContextSafely(decodeCtx);
+      onProgress?.(6, 'Preparing narration & character voices…');
+      for (let i = 0; i < timeline.cues.length; i++) {
+        if (signal?.aborted) throw new DOMException('Export cancelled.', 'AbortError');
+        const cue = timeline.cues[i];
+        let gotVoice = false;
+
+        if (fetchVoiceBlob) {
+          try {
+            const blob = await fetchVoiceBlob(cue);
+            if (blob) {
+              const arrayBuf = await blob.arrayBuffer();
+              const decoded = await decodeCtx.decodeAudioData(arrayBuf.slice(0));
+              decodedVoices.push({ cue, buffer: decoded, playbackRate: 1 });
+              cloudVoiceCount += 1;
+              gotVoice = true;
+            }
+          } catch {
+            // Fall through to bundled local WASM narration engine
+          }
+        }
+
+        if (!gotVoice && offlineSynth) {
+          const localBuffer = await offlineSynth.synthesize(decodeCtx, cue.caption, signal);
+          if (localBuffer) {
+            const rate = LOCAL_VOICE_RATES[(cue.voice || 0) % LOCAL_VOICE_RATES.length];
+            decodedVoices.push({ cue, buffer: localBuffer, playbackRate: rate });
+            localVoiceCount += 1;
+          }
+        }
+      }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        throw err;
+      }
+    } finally {
+      offlineSynth?.dispose();
+      if (decodeCtx) void decodeCtx.close().catch(() => {});
+    }
+  } else {
+    offlineSynth?.dispose();
+  }
+
+  if (signal?.aborted) {
+    throw new DOMException('Export cancelled.', 'AbortError');
+  }
+
+  const voiceTrackSource: 'cloud' | 'local-wasm' | 'mixed' | 'none' =
+    cloudVoiceCount > 0 && localVoiceCount > 0
+      ? 'mixed'
+      : cloudVoiceCount > 0
+        ? 'cloud'
+        : localVoiceCount > 0
+          ? 'local-wasm'
+          : 'none';
+
+  let recorded: { blob: Blob; width: number; height: number; resolution: VideoExportResolution };
+  let fellBackTo720p = false;
+
+  try {
+    recorded = await recordTimelineAtResolution({
+      timeline,
+      assets,
+      format,
+      resolution,
+      includeMusic,
+      decodedVoices,
+      onProgress,
+      signal,
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw err;
+    }
+    if (resolution !== '1080p') {
+      throw err;
+    }
+    // Graceful 720p fallback if MediaRecorder or device memory rejects 1080p
+    fellBackTo720p = true;
+    onProgress?.(10, `Switching to 720p ${format.label} fallback…`);
+    recorded = await recordTimelineAtResolution({
+      timeline,
+      assets,
+      format,
+      resolution: '720p',
+      includeMusic,
+      decodedVoices,
+      onProgress,
+      signal,
+    });
+  }
+
+  onProgress?.(100, `Saved ${recorded.resolution} ${format.label}`);
+  const filename = sanitizeDownloadFilename(timeline.title, format.extension);
+  return {
+    blob: recorded.blob,
+    filename,
+    format,
+    voiceTrackSource,
+    width: recorded.width,
+    height: recorded.height,
+    resolution: recorded.resolution,
+    fellBackTo720p,
+  };
 }
 
 export function triggerBlobDownload(blob: Blob, filename: string): void {

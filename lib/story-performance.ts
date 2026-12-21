@@ -1,9 +1,78 @@
 import { adventureTopic } from './adventure-topics';
 import { DRAMA_MAX_SCALE, DRAMA_MIN_SCALE, sceneTitle } from './drama';
+import {
+  SCENE_ACCENTS,
+  SCENE_CATALOG_V3,
+  SCENE_CATALOG_VERSION,
+  SCENE_REALMS,
+  SCENE_TIMES_OF_DAY,
+  SCENE_WEATHERS,
+  getSceneCatalogEntryById,
+  getSceneCatalogEntryByUrl,
+  inferAccentsFromText,
+  inferTimeOfDayFromText,
+  inferWeatherFromText,
+  isValidSceneCatalogUrl,
+  matchBestSceneEntry,
+  normalizeSceneAccents,
+  normalizeSceneRealm,
+  normalizeSceneTimeOfDay,
+  normalizeSceneWeather,
+  rankSceneCandidatesForScene,
+  resolveSceneKeyUrl,
+  sanitizeAccentsForRealm,
+  sanitizeTimeOfDayForEntry,
+  sanitizeWeatherForRealm,
+  sanitizeWindowMask,
+  type RankedSceneCandidate,
+  type SceneAccent,
+  type SceneCatalogCategory,
+  type SceneCatalogEntry,
+  type SceneRealm,
+  type SceneTimeOfDay,
+  type SceneWeather,
+  type SceneWindowMask,
+  type SceneWindowRect,
+} from './story-scene-catalog';
 import { STAGES, type CanvasNode, type Character, type DramaProject, type StoryCanvas } from './types';
 
-export const PERFORMANCE_SCHEMA_VERSION = 2;
-export const PERFORMANCE_HASH_VERSION = 'story-performance-v2';
+export {
+  SCENE_ACCENTS,
+  SCENE_CATALOG_V3,
+  SCENE_CATALOG_VERSION,
+  SCENE_REALMS,
+  SCENE_TIMES_OF_DAY,
+  SCENE_WEATHERS,
+  getSceneCatalogEntryById,
+  getSceneCatalogEntryByUrl,
+  inferAccentsFromText,
+  inferTimeOfDayFromText,
+  inferWeatherFromText,
+  isValidSceneCatalogUrl,
+  matchBestSceneEntry,
+  normalizeSceneAccents,
+  normalizeSceneRealm,
+  normalizeSceneTimeOfDay,
+  normalizeSceneWeather,
+  rankSceneCandidatesForScene,
+  resolveSceneKeyUrl,
+  sanitizeAccentsForRealm,
+  sanitizeTimeOfDayForEntry,
+  sanitizeWeatherForRealm,
+  sanitizeWindowMask,
+  type RankedSceneCandidate,
+  type SceneAccent,
+  type SceneCatalogCategory,
+  type SceneCatalogEntry,
+  type SceneRealm,
+  type SceneTimeOfDay,
+  type SceneWeather,
+  type SceneWindowMask,
+  type SceneWindowRect,
+};
+
+export const PERFORMANCE_SCHEMA_VERSION = 3;
+export const PERFORMANCE_HASH_VERSION = 'story-performance-v3';
 export const FALLBACK_BACKGROUND = '/adventure/scene-rainforest.webp';
 export const MAX_DRAMA_ACTORS = 8;
 export const MAX_STORY_ACTORS = 4;
@@ -79,35 +148,21 @@ export type ScenicBackgroundAsset = {
   tags: string;
 };
 
-export const SCENIC_BACKGROUND_CATALOG: readonly ScenicBackgroundAsset[] = [
-  { id: 'rainforest', url: '/adventure/scene-rainforest.webp', label: 'Rainforest & Treehouse', tags: 'forest, jungle, treehouse, waterfall, woods, nature' },
-  { id: 'wetlands', url: '/adventure/scene-wetlands.webp', label: 'Rivers & Wooden Bridge', tags: 'river, bridge, wetlands, pond, lake, lotus, sunset' },
-  { id: 'ocean', url: '/adventure/scene-ocean.webp', label: 'Ocean & Coral Reef', tags: 'ocean, sea, coral, whale, beach, underwater, island' },
-  { id: 'space', url: '/adventure/scene-space.webp', label: 'Space & Alien Planets', tags: 'space, planet, rocket, stars, galaxy, moon, alien' },
-  { id: 'polar', url: '/adventure/scene-polar.webp', label: 'Polar Ice & Glacier', tags: 'polar, arctic, penguin, glacier, iceberg, igloo' },
-  { id: 'winter', url: '/adventure/scene-winter.webp', label: 'Winter & Snowy Village', tags: 'winter, snow, snowman, frost, sled, cold' },
-  { id: 'museum', url: '/adventure/scene-museum.webp', label: 'Earth & Dinosaur Museum', tags: 'museum, dinosaur, fossil, gallery, exhibit, indoor' },
-  { id: 'farm', url: '/farm-home-background.webp', label: 'Sunny Storybook Farm', tags: 'farm, barn, meadow, field, village, cottage' },
-];
-
-const SCENIC_URL_SET = new Set(SCENIC_BACKGROUND_CATALOG.map((asset) => asset.url));
-
-const SCENE_ASSET_MATCHERS: ReadonlyArray<{ pattern: RegExp; background: string }> = [
-  { pattern: /\b(?:space|planet\w*|rocket\w*|star\w*|galaxy|moon|alien\w*|astronaut\w*|shuttle)\b/iu, background: '/adventure/scene-space.webp' },
-  { pattern: /\b(?:ocean|sea|coral|whale\w*|shark\w*|dolphin\w*|submarine|reef|beach|island)\b/iu, background: '/adventure/scene-ocean.webp' },
-  { pattern: /\b(?:polar|arctic|antarctic|penguin\w*|glacier|iceberg|igloo)\b/iu, background: '/adventure/scene-polar.webp' },
-  { pattern: /\b(?:winter|snow\w*|frost\w*|sled\w*|blizzard|ski\w*)\b/iu, background: '/adventure/scene-winter.webp' },
-  { pattern: /\b(?:river\w*|bridge\w*|wetland\w*|pond\w*|lake\w*|stream\w*|creek|lily|lotus|marsh|swamp)\b/iu, background: '/adventure/scene-wetlands.webp' },
-  { pattern: /\b(?:museum|dinosaur\w*|fossil\w*|exhibit\w*|gallery|statue\w*)\b/iu, background: '/adventure/scene-museum.webp' },
-  { pattern: /\b(?:farm\w*|barn|meadow|field\w*|orchard|chicken\w*|duck\w*)\b/iu, background: '/farm-home-background.webp' },
-  { pattern: /\b(?:forest|jungle|rainforest|treehouse|woods|waterfall|vine\w*)\b/iu, background: '/adventure/scene-rainforest.webp' },
-];
+export const SCENIC_BACKGROUND_CATALOG: readonly ScenicBackgroundAsset[] = SCENE_CATALOG_V3.map(
+  (entry) => ({
+    id: entry.id,
+    url: entry.keys.day,
+    label: entry.label,
+    tags: entry.tags.join(', '),
+  }),
+);
 
 export function matchScenicAssetBackground(text: string, fallback = FALLBACK_BACKGROUND): string {
   const sample = text.trim();
   if (sample) {
-    for (const entry of SCENE_ASSET_MATCHERS) {
-      if (entry.pattern.test(sample)) return entry.background;
+    const ranked = rankSceneCandidatesForScene({ sceneText: sample, topK: 1 });
+    if (ranked[0] && ranked[0].directKeywordScore > 0) {
+      return ranked[0].entry.keys.day;
     }
   }
   return fallback;
@@ -147,6 +202,10 @@ export type SceneDirection = {
   lighting: LightingMood;
   audioMood: AudioMood;
   background?: string | null;
+  locationId?: string | null;
+  timeOfDay?: SceneTimeOfDay | null;
+  weather?: SceneWeather | null;
+  accents?: SceneAccent[] | null;
 };
 
 export type DirectorPlan = {
@@ -248,6 +307,13 @@ export type PerformanceScene = {
   start: number;
   end: number;
   bg: string;
+  locationId: string | null;
+  realm: SceneRealm;
+  timeOfDay: SceneTimeOfDay;
+  weather: SceneWeather;
+  accents: SceneAccent[];
+  windowMask?: SceneWindowMask;
+  seed: number;
   shotType: 'establishing_wide' | 'two_shot_stage';
   lighting: LightingMood;
   transition: SceneTransition;
@@ -293,6 +359,8 @@ export type PerformanceCue = {
 
 export type PerformanceTimeline = {
   version: number;
+  catalogVersion: string;
+  seed: number;
   source: 'ai' | 'fallback';
   inputHash: string;
   title: string;
@@ -311,10 +379,30 @@ export type PerformanceTimeline = {
   cues: PerformanceCue[];
 };
 
+export type AiDirectorSceneCandidate = {
+  id: string;
+  label: string;
+  labelZh: string;
+  category: SceneCatalogCategory;
+  realm: SceneRealm;
+  allowedByTime: readonly SceneTimeOfDay[];
+  accents: readonly SceneAccent[];
+  hasWindow: boolean;
+  score: number;
+};
+
 export type AiDirectorPromptPayload = {
   title: string;
   mode: 'story' | 'drama';
-  scenicCatalog: Array<{ id: string; url: string; label: string; tags: string }>;
+  catalogVersion: string;
+  scenicCatalog: Array<{
+    id: string;
+    url: string;
+    label: string;
+    labelZh: string;
+    realm: SceneRealm;
+    tags: string;
+  }>;
   characters: Array<{ id: string; name: string; species?: string; traits?: string }>;
   scenes: Array<{
     sceneId: string;
@@ -322,6 +410,7 @@ export type AiDirectorPromptPayload = {
     name: string;
     currentBackground: string;
     backgroundLocked: boolean;
+    locationCandidates: AiDirectorSceneCandidate[];
     cast: Array<{ id: string; name: string; x: number; y: number; scale: number; flipped: boolean }>;
   }>;
   cues: Array<{
@@ -930,27 +1019,25 @@ export function buildCanonicalPanels(
   return storyPanels;
 }
 
+export function deriveSeedFromHash(inputHash: string, salt = 0): number {
+  const hex = sha256Hex(`${inputHash || 'story'}:${salt}`);
+  const parsed = Number.parseInt(hex.slice(0, 8), 16);
+  return Number.isFinite(parsed) ? (parsed >>> 1) : 1337 + salt;
+}
+
 /**
- * Build rich structured context for the AI Director LLM so it can plan
- * camera shots, lighting, transitions, listener reactions, SFX, score mood,
- * and scenic backgrounds cohesively across the story arc.
+ * Build rich structured context for the AI Director LLM using 2-Stage scene matching:
+ * Stage 1 runs deterministic bilingual (EN/ZH) keyword filtering + semantic continuity
+ * ranking to attach the Top 4 locationCandidates per scene, keeping the Stage 2 LLM call
+ * fast, compact, and highly accurate.
  */
 export function buildAiDirectorPayload(
   story: PerformanceStoryInput,
   panels: ReadonlyArray<CanonicalPanel>,
 ): AiDirectorPromptPayload {
   const charMap = new Map<string, { id: string; name: string; species?: string; traits?: string }>();
-  const sceneMap = new Map<
-    string,
-    {
-      sceneId: string;
-      sceneNumber: number;
-      name: string;
-      currentBackground: string;
-      backgroundLocked: boolean;
-      cast: Array<{ id: string; name: string; x: number; y: number; scale: number; flipped: boolean }>;
-    }
-  >();
+  const sceneOrder: string[] = [];
+  const scenePanelsMap = new Map<string, CanonicalPanel[]>();
 
   for (const panel of panels) {
     for (const actor of panel.cast) {
@@ -963,36 +1050,74 @@ export function buildAiDirectorPayload(
         });
       }
     }
-    if (!sceneMap.has(panel.sceneId)) {
-      sceneMap.set(panel.sceneId, {
-        sceneId: panel.sceneId,
-        sceneNumber: panel.sceneNumber,
-        name: panel.sceneName,
-        currentBackground: panel.background,
-        backgroundLocked: panel.backgroundLocked,
-        cast: panel.cast.map((actor) => ({
-          id: actor.id,
-          name: actor.label,
-          x: Math.round(actor.x * 10) / 10,
-          y: Math.round(actor.y * 10) / 10,
-          scale: Math.round(actor.scale * 100) / 100,
-          flipped: actor.flipped,
-        })),
-      });
+    if (!scenePanelsMap.has(panel.sceneId)) {
+      sceneOrder.push(panel.sceneId);
+      scenePanelsMap.set(panel.sceneId, []);
     }
+    scenePanelsMap.get(panel.sceneId)!.push(panel);
+  }
+
+  const title = (story.title || '').trim() || 'Untitled Story';
+  let previousLocationId: string | null = null;
+  const scenes: AiDirectorPromptPayload['scenes'] = [];
+
+  for (const sceneId of sceneOrder) {
+    const groupPanels = scenePanelsMap.get(sceneId) ?? [];
+    const first = groupPanels[0];
+    if (!first) continue;
+    const joinedText = groupPanels.map((p) => p.caption).join(' ');
+    const ranked = rankSceneCandidatesForScene({
+      sceneText: joinedText,
+      sceneName: first.sceneName,
+      title,
+      previousLocationId,
+      topK: 4,
+    });
+    const lockedEntry = first.backgroundLocked ? getSceneCatalogEntryByUrl(first.background) : undefined;
+    previousLocationId = lockedEntry?.id ?? ranked[0]?.entry.id ?? previousLocationId;
+
+    scenes.push({
+      sceneId: first.sceneId,
+      sceneNumber: first.sceneNumber,
+      name: first.sceneName,
+      currentBackground: first.background,
+      backgroundLocked: first.backgroundLocked,
+      locationCandidates: ranked.map((r) => ({
+        id: r.entry.id,
+        label: r.entry.label,
+        labelZh: r.entry.labelZh,
+        category: r.entry.category,
+        realm: r.entry.realm,
+        allowedByTime: r.entry.allowedByTime,
+        accents: r.entry.accents,
+        hasWindow: Boolean(r.entry.windowMask),
+        score: r.score,
+      })),
+      cast: first.cast.map((actor) => ({
+        id: actor.id,
+        name: actor.label,
+        x: Math.round(actor.x * 10) / 10,
+        y: Math.round(actor.y * 10) / 10,
+        scale: Math.round(actor.scale * 100) / 100,
+        flipped: actor.flipped,
+      })),
+    });
   }
 
   return {
-    title: (story.title || '').trim() || 'Untitled Story',
+    title,
     mode: panels[0]?.mode ?? 'story',
-    scenicCatalog: SCENIC_BACKGROUND_CATALOG.map((item) => ({
+    catalogVersion: SCENE_CATALOG_VERSION,
+    scenicCatalog: SCENE_CATALOG_V3.map((item) => ({
       id: item.id,
-      url: item.url,
+      url: item.keys.day,
       label: item.label,
-      tags: item.tags,
+      labelZh: item.labelZh,
+      realm: item.realm,
+      tags: item.tags.join(', '),
     })),
     characters: Array.from(charMap.values()),
-    scenes: Array.from(sceneMap.values()),
+    scenes,
     cues: panels.map((panel, index) => ({
       index,
       cueId: panel.cueId,
@@ -1299,15 +1424,42 @@ export function parseAiDirectorReply(
 
   const scenes: SceneDirection[] = fallback.scenes.map((fbScene) => {
     const rec = rawSceneById.get(fbScene.sceneId);
-    if (!rec) return fbScene;
+    if (!rec) {
+      return {
+        ...fbScene,
+        locationId: null,
+      };
+    }
+
+    const rawLocationId = typeof rec.locationId === 'string' ? rec.locationId.trim() : '';
+    const validEntryById = rawLocationId ? getSceneCatalogEntryById(rawLocationId) : undefined;
     const candidateBg = typeof rec.background === 'string' ? rec.background.trim() : '';
-    const validCatalogBg = SCENIC_URL_SET.has(candidateBg) ? candidateBg : null;
+    const validCatalogBg = isValidSceneCatalogUrl(candidateBg) ? candidateBg : null;
+    const validEntryByBg = validCatalogBg ? getSceneCatalogEntryByUrl(validCatalogBg) : undefined;
+
+    const resolvedLocationId = validEntryById?.id ?? validEntryByBg?.id ?? null;
+    const timeOfDay =
+      typeof rec.timeOfDay === 'string' && rec.timeOfDay.trim()
+        ? normalizeSceneTimeOfDay(rec.timeOfDay, fbScene.timeOfDay ?? 'day')
+        : null;
+    const weather =
+      typeof rec.weather === 'string' && rec.weather.trim()
+        ? normalizeSceneWeather(rec.weather, fbScene.weather ?? 'clear')
+        : null;
+    const accents = Array.isArray(rec.accents)
+      ? normalizeSceneAccents(rec.accents)
+      : null;
+
     return {
       sceneId: fbScene.sceneId,
       transition: normalizeSceneTransition(rec.transition, fbScene.transition),
       lighting: normalizeLightingMood(rec.lighting, fbScene.lighting),
       audioMood: normalizeAudioMood(rec.audioMood, fbScene.audioMood),
       background: validCatalogBg,
+      locationId: resolvedLocationId,
+      timeOfDay,
+      weather,
+      accents,
     };
   });
 
@@ -1502,25 +1654,57 @@ export function buildFallbackDirectorPlan(panels: ReadonlyArray<CanonicalPanel>)
     };
   });
 
+  let prevFallbackLocationId: string | null = null;
+  let prevFallbackTime: SceneTimeOfDay = 'day';
+
   const scenes: SceneDirection[] = sceneIds.map((sceneId, sIdx) => {
     const groupPanels = scenePanelsMap.get(sceneId) ?? [];
+    const firstPanel = groupPanels[0];
     const joinedText = groupPanels.map((p) => p.caption).join(' ');
     const isLast = sIdx === sceneIds.length - 1;
     let audioMood: AudioMood = 'gentle';
     let lighting: LightingMood = 'warm_sunlight';
 
-    if (dramaticWords.test(joinedText)) {
+    const matchedEntry = firstPanel?.backgroundLocked
+      ? getSceneCatalogEntryByUrl(firstPanel.background)
+      : matchBestSceneEntry(joinedText, {
+          sceneName: firstPanel?.sceneName,
+          previousLocationId: prevFallbackLocationId,
+        });
+    const locationId = matchedEntry?.id ?? prevFallbackLocationId ?? null;
+    if (locationId) prevFallbackLocationId = locationId;
+
+    const rawTime = inferTimeOfDayFromText(joinedText, prevFallbackTime);
+    const timeOfDay = sanitizeTimeOfDayForEntry(rawTime, matchedEntry);
+    prevFallbackTime = timeOfDay;
+
+    const realm: SceneRealm = matchedEntry?.realm ?? 'outdoor';
+    const hasWindowMask = Boolean(matchedEntry?.windowMask);
+    const weather = sanitizeWeatherForRealm(inferWeatherFromText(joinedText), realm, hasWindowMask);
+    const accents = sanitizeAccentsForRealm(
+      inferAccentsFromText(joinedText, timeOfDay),
+      realm,
+      hasWindowMask,
+      matchedEntry?.accents,
+    );
+
+    if (dramaticWords.test(joinedText) || weather === 'storm') {
       audioMood = 'tense';
-      lighting = 'night_blue';
+      lighting = timeOfDay === 'night' ? 'night_blue' : 'tense_spotlight';
     } else if (magicWords.test(joinedText)) {
       audioMood = isLast && happyWords.test(joinedText) ? 'triumphant' : 'mysterious';
       lighting = 'magical_glow';
+    } else if (timeOfDay === 'night') {
+      audioMood = 'mysterious';
+      lighting = 'night_blue';
     } else if (isLast && happyWords.test(joinedText)) {
       audioMood = 'triumphant';
       lighting = 'warm_sunlight';
     } else if (happyWords.test(joinedText)) {
       audioMood = 'playful';
       lighting = 'warm_sunlight';
+    } else if (weather === 'rain' || weather === 'fog' || weather === 'cloudy') {
+      lighting = 'neutral';
     }
 
     const transitions: SceneTransition[] = ['fade', 'iris', 'wipe'];
@@ -1532,6 +1716,10 @@ export function buildFallbackDirectorPlan(panels: ReadonlyArray<CanonicalPanel>)
       lighting,
       audioMood,
       background: null,
+      locationId,
+      timeOfDay,
+      weather,
+      accents,
     };
   });
 
@@ -1557,9 +1745,11 @@ export function buildPerformanceTimeline(params: {
 }): PerformanceTimeline {
   const { story, panels, source, inputHash, author = '' } = params;
   const fallbackPlan = buildFallbackDirectorPlan(panels);
+  const fallbackScenesById = new Map(fallbackPlan.scenes.map((sc) => [sc.sceneId, sc]));
   const planScenesById = new Map(
     (params.directorPlan?.scenes ?? fallbackPlan.scenes).map((sc) => [sc.sceneId, sc]),
   );
+  const timelineSeed = deriveSeedFromHash(inputHash, 0);
 
   const directions: CueDirection[] = panels.map((panel, i) => {
     const rawDir = params.directorPlan?.cues?.[i] ?? params.directions?.[i];
@@ -1600,10 +1790,14 @@ export function buildPerformanceTimeline(params: {
     }
   }
 
+  let carriedLocationId: string | null = null;
+  let carriedTimeOfDay: SceneTimeOfDay = 'day';
+
   for (let groupIdx = 0; groupIdx < sceneGroups.length; groupIdx++) {
     const group = sceneGroups[groupIdx];
     const firstPanel = group.items[0].panel;
     const sceneDir = planScenesById.get(group.sceneId);
+    const fbScene = fallbackScenesById.get(group.sceneId);
     const sceneStart = cursorTime;
     const sceneCues: PerformanceCue[] = [];
     const sceneActorMap = new Map<string, CanonicalActor>();
@@ -1735,14 +1929,68 @@ export function buildPerformanceTimeline(params: {
       bob: true,
     }));
 
-    // Respect student's locked scene background; allow AI to choose from scenicCatalog only when unlocked.
-    const chosenBg =
-      !firstPanel.backgroundLocked && sceneDir?.background && SCENIC_URL_SET.has(sceneDir.background)
-        ? sceneDir.background
-        : firstPanel.background;
+    // Server-validated v3 scene resolution:
+    // - Always respects backgroundLocked
+    // - Resolves locationId + timeOfDay to true lighting key URL (day/sunset/night)
+    // - Carries over previous scene's locationId when LLM omits/nulls it
+    // - Strictly enforces realm constraints on weather & accents
+    let chosenBg = firstPanel.background;
+    let resolvedEntry: SceneCatalogEntry | undefined;
+    let resolvedTimeOfDay: SceneTimeOfDay = 'day';
+
+    if (firstPanel.backgroundLocked) {
+      resolvedEntry = getSceneCatalogEntryByUrl(firstPanel.background);
+      resolvedTimeOfDay = sanitizeTimeOfDayForEntry(
+        sceneDir?.timeOfDay ?? fbScene?.timeOfDay ?? carriedTimeOfDay,
+        resolvedEntry,
+      );
+      chosenBg = firstPanel.background;
+    } else {
+      const explicitDirEntry =
+        getSceneCatalogEntryById(sceneDir?.locationId) ??
+        getSceneCatalogEntryByUrl(sceneDir?.background);
+      const carriedEntry =
+        !explicitDirEntry && params.directorPlan && carriedLocationId
+          ? getSceneCatalogEntryById(carriedLocationId)
+          : undefined;
+      const fallbackEntry =
+        getSceneCatalogEntryById(fbScene?.locationId) ??
+        getSceneCatalogEntryByUrl(firstPanel.background);
+
+      resolvedEntry = explicitDirEntry ?? carriedEntry ?? fallbackEntry;
+      resolvedTimeOfDay = sanitizeTimeOfDayForEntry(
+        sceneDir?.timeOfDay ?? fbScene?.timeOfDay ?? carriedTimeOfDay,
+        resolvedEntry,
+      );
+      if (resolvedEntry) {
+        chosenBg = resolveSceneKeyUrl(resolvedEntry, resolvedTimeOfDay);
+      } else if (sceneDir?.background && isValidSceneCatalogUrl(sceneDir.background)) {
+        chosenBg = sceneDir.background;
+      }
+    }
+
+    const locationId = resolvedEntry?.id ?? null;
+    if (locationId) carriedLocationId = locationId;
+    carriedTimeOfDay = resolvedTimeOfDay;
+
+    const realm: SceneRealm = resolvedEntry?.realm ?? 'outdoor';
+    const windowMask = resolvedEntry?.windowMask;
+    const hasWindowMask = Boolean(windowMask);
+    const weather = sanitizeWeatherForRealm(
+      sceneDir?.weather ?? fbScene?.weather ?? 'clear',
+      realm,
+      hasWindowMask,
+    );
+    const accents = sanitizeAccentsForRealm(
+      sceneDir?.accents ?? fbScene?.accents ?? [],
+      realm,
+      hasWindowMask,
+      resolvedEntry?.accents,
+    );
+    const sceneSeed = deriveSeedFromHash(inputHash, groupIdx + 1);
     const sceneLighting = sceneDir?.lighting ?? sceneCues[0]?.lighting ?? 'warm_sunlight';
     const sceneFx =
-      sceneLighting === 'night_blue' || sceneLighting === 'magical_glow'
+      accents.includes('fireflies') || sceneLighting === 'night_blue' || sceneLighting === 'magical_glow'
         ? ['fireflies']
         : ['sun_motes'];
 
@@ -1755,6 +2003,13 @@ export function buildPerformanceTimeline(params: {
       start: Number(sceneStart.toFixed(3)),
       end: Number(cursorTime.toFixed(3)),
       bg: chosenBg,
+      locationId,
+      realm,
+      timeOfDay: resolvedTimeOfDay,
+      weather,
+      accents,
+      ...(windowMask ? { windowMask } : {}),
+      seed: sceneSeed,
       shotType: !firstPanel.cast[0]?.isDramaLayout && actors.length === 2 ? 'two_shot_stage' : 'establishing_wide',
       lighting: sceneLighting,
       transition: sceneDir?.transition ?? (groupIdx === 0 ? 'fade' : 'iris'),
@@ -1780,6 +2035,8 @@ export function buildPerformanceTimeline(params: {
 
   return {
     version: PERFORMANCE_SCHEMA_VERSION,
+    catalogVersion: SCENE_CATALOG_VERSION,
+    seed: timelineSeed,
     source,
     inputHash,
     title: (story.title || '').trim() || 'Untitled Story',
@@ -1899,6 +2156,35 @@ export function validatePerformanceTimeline(raw: unknown): PerformanceTimeline |
       }));
 
     const lighting = normalizeLightingMood(sc.lighting, 'warm_sunlight');
+    const bg = sanitizeImageSource(sc.bg) || FALLBACK_BACKGROUND;
+    const rawLocationId = typeof sc.locationId === 'string' && sc.locationId.trim() ? sc.locationId.trim() : null;
+    const catalogEntry =
+      getSceneCatalogEntryById(rawLocationId) ?? getSceneCatalogEntryByUrl(bg);
+    const locationId = catalogEntry?.id ?? rawLocationId;
+    const realm = normalizeSceneRealm(sc.realm, catalogEntry?.realm ?? 'outdoor');
+    const windowMask = sanitizeWindowMask(sc.windowMask) ?? catalogEntry?.windowMask;
+    const hasWindowMask = Boolean(windowMask);
+    const defaultTime: SceneTimeOfDay = lighting === 'night_blue' ? 'night' : 'day';
+    const timeOfDay = sanitizeTimeOfDayForEntry(
+      normalizeSceneTimeOfDay(sc.timeOfDay, defaultTime),
+      catalogEntry,
+    );
+    const weather = sanitizeWeatherForRealm(
+      normalizeSceneWeather(sc.weather, 'clear'),
+      realm,
+      hasWindowMask,
+    );
+    const fx = Array.isArray(sc.fx) ? sc.fx.filter((f): f is string => typeof f === 'string') : ['sun_motes'];
+    const rawAccents = Array.isArray(sc.accents)
+      ? normalizeSceneAccents(sc.accents)
+      : fx.includes('fireflies')
+        ? (['fireflies'] as SceneAccent[])
+        : [];
+    const accents = sanitizeAccentsForRealm(rawAccents, realm, hasWindowMask);
+    const sceneSeed = Number.isInteger(sc.seed) && (sc.seed as number) >= 0
+      ? (sc.seed as number)
+      : deriveSeedFromHash(obj.inputHash, scenes.length + 1);
+
     scenes.push({
       id: sc.id,
       sceneNumber: Math.max(1, Math.floor(finiteNumber(sc.sceneNumber, scenes.length + 1))),
@@ -1907,12 +2193,19 @@ export function validatePerformanceTimeline(raw: unknown): PerformanceTimeline |
       mode: sc.mode === 'drama' ? 'drama' : 'story',
       start,
       end,
-      bg: sanitizeImageSource(sc.bg) || FALLBACK_BACKGROUND,
+      bg,
+      locationId,
+      realm,
+      timeOfDay,
+      weather,
+      accents,
+      ...(windowMask ? { windowMask } : {}),
+      seed: sceneSeed,
       shotType: sc.shotType === 'two_shot_stage' ? 'two_shot_stage' : 'establishing_wide',
       lighting,
       transition: normalizeSceneTransition(sc.transition, 'fade'),
       audioMood: normalizeAudioMood(sc.audioMood, rootAudioMood),
-      fx: Array.isArray(sc.fx) ? sc.fx.filter((f): f is string => typeof f === 'string') : ['sun_motes'],
+      fx,
       kenBurns: {
         z0: clamp(finiteNumber(kb.z0, 1.01), 1.0, 1.15),
         z1: clamp(finiteNumber(kb.z1, 1.05), 1.0, 1.15),
@@ -2021,8 +2314,21 @@ export function validatePerformanceTimeline(raw: unknown): PerformanceTimeline |
     }))
     .filter((item) => Boolean(item.cutout));
 
+  const catalogVersion =
+    typeof obj.catalogVersion === 'string' && obj.catalogVersion.trim()
+      ? obj.catalogVersion.trim()
+      : obj.version >= 3
+        ? SCENE_CATALOG_VERSION
+        : `legacy-v${obj.version}`;
+  const timelineSeed =
+    Number.isInteger(obj.seed) && (obj.seed as number) >= 0
+      ? (obj.seed as number)
+      : deriveSeedFromHash(obj.inputHash, 0);
+
   return {
     version: obj.version,
+    catalogVersion,
+    seed: timelineSeed,
     source: obj.source,
     inputHash: obj.inputHash,
     title: typeof obj.title === 'string' && obj.title.trim() ? obj.title : 'Untitled Story',
