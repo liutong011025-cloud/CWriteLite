@@ -385,7 +385,7 @@ export default function StoryAnimation({
   const remaining = useRef<{ panel: PlaybackPanel; round: number; milliseconds: number } | null>(null);
   const cursor = Math.min(step, Math.max(0, panels.length - 1));
   const panel = panels[cursor];
-  useStoryScore(playing && ready && music && !exporting, cursor);
+  useStoryScore(playing && ready && music && !exporting, cursor, activeTimeline);
   const panelKey = `${round}:${cursor}`;
   const narrationPhase = narration?.key === panelKey ? narration.phase : undefined;
 

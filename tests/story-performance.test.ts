@@ -2,16 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import {
+  SCENIC_BACKGROUND_CATALOG,
+  buildAiDirectorPayload,
   buildCanonicalPanels,
   buildFallbackDirections,
   buildPerformanceTimeline,
   computeStoryPerformanceHash,
+  parseAiDirectorReply,
   resolveCueCaptionDisplay,
   sha256Hex,
   validatePerformanceTimeline,
   withinAiDirectorLimits,
   type PerformanceStoryInput,
 } from '../lib/story-performance';
+import { computeCameraTransform } from '../lib/story-canvas-renderer';
 import {
   ProxyAssetError,
   fetchSafeProxyImage,
@@ -319,6 +323,163 @@ test('stories without explicit setting images reuse matching public/adventure sc
   const panels = buildCanonicalPanels(story);
   assert.equal(panels[0].background, '/adventure/scene-wetlands.webp');
   assert.equal(panels[1].background, '/adventure/scene-space.webp');
+});
+
+test('buildAiDirectorPayload and parseAiDirectorReply handle rich cinematic direction, reactions, and unlocked scenic choice', () => {
+  const story: PerformanceStoryInput = {
+    id: 'story_cinematic_v2',
+    title: 'Lantern Rescue',
+    sections: [
+      'Rabbit listened nearby while Fox pointed ahead. "Whoa! Look at that glowing lantern!"',
+    ],
+    characterSnapshots: [
+      { id: 'fox', name: 'Fox', species: 'Fox', traits: 'brave', imageUrl: '/dramacharacter/Fox Vendor.webp' },
+      { id: 'rabbit', name: 'Rabbit', species: 'Rabbit', traits: 'kind', imageUrl: '/dramacharacter/Rabbit Postman.webp' },
+    ],
+  };
+  const panels = buildCanonicalPanels(story);
+  const payload = buildAiDirectorPayload(story, panels);
+
+  assert.equal(payload.title, 'Lantern Rescue');
+  assert.equal(payload.scenicCatalog.length, SCENIC_BACKGROUND_CATALOG.length);
+  assert.equal(payload.characters.length, 2);
+  assert.equal(payload.scenes[0].backgroundLocked, false);
+  assert.equal(payload.scenes[0].cast.length, 2);
+  assert.equal(payload.cues.length, panels.length);
+
+  const aiReply = JSON.stringify({
+    audioMood: 'mysterious',
+    scenes: [
+      {
+        sceneId: 'scene-0',
+        transition: 'iris',
+        lighting: 'magical_glow',
+        audioMood: 'mysterious',
+        background: '/adventure/scene-wetlands.webp',
+      },
+    ],
+    cues: panels.map((p, idx) => ({
+      emotion: idx === 1 ? 'surprised' : 'neutral',
+      motion: idx === 1 ? 'step_closer' : 'none',
+      zoom: idx === 1 ? 1.24 : 1.04,
+      cameraShot: idx === 1 ? 'closeup' : 'wide',
+      cameraFocusActorId: idx === 1 ? 'fox' : null,
+      cameraShake: idx === 1 ? 'impact' : 'none',
+      lighting: idx === 1 ? 'tense_spotlight' : 'magical_glow',
+      sfx: idx === 1 ? 'gasp' : 'sparkle',
+      reactions:
+        idx === 1
+          ? [
+              { actorId: 'rabbit', emotion: 'surprised', motion: 'step_back' },
+              { actorId: 'fox', emotion: 'happy', motion: 'none' }, // speaker must be stripped!
+              { actorId: 'unknown_ghost', emotion: 'sad', motion: 'none' }, // unknown must be stripped!
+            ]
+          : [],
+    })),
+  });
+
+  const plan = parseAiDirectorReply(aiReply, panels);
+  assert.ok(plan);
+  assert.equal(plan.audioMood, 'mysterious');
+  assert.equal(plan.scenes[0].transition, 'iris');
+  assert.equal(plan.scenes[0].background, '/adventure/scene-wetlands.webp');
+  assert.equal(plan.cues[1].cameraShot, 'closeup');
+  assert.equal(plan.cues[1].cameraShake, 'impact');
+  assert.equal(plan.cues[1].sfx, 'gasp');
+  assert.equal(plan.cues[1].reactions?.length, 1, 'must strip speaker and unknown actor IDs from reactions');
+  assert.equal(plan.cues[1].reactions?.[0].actorId, 'rabbit');
+
+  const timeline = buildPerformanceTimeline({
+    story,
+    panels,
+    directorPlan: plan,
+    source: 'ai',
+    inputHash: computeStoryPerformanceHash(story),
+  });
+  assert.equal(timeline.scenes[0].bg, '/adventure/scene-wetlands.webp');
+  assert.equal(timeline.scenes[0].transition, 'iris');
+  assert.equal(timeline.cues[1].cameraShot, 'closeup');
+  assert.equal(timeline.cues[1].reactions.length, 1);
+  assert.equal(timeline.cues[1].reactions[0].acting.emotion, 'surprised_jolt');
+
+  // Verify smooth camera transform stays bounded inside zoom slack and impact shake decays smoothly
+  const cue1 = timeline.cues[1];
+  const camStart = computeCameraTransform(timeline, timeline.scenes[0], cue1, 1, cue1.start + 0.08, 1280, 720);
+  const camSettled = computeCameraTransform(timeline, timeline.scenes[0], cue1, 1, cue1.start + 0.8, 1280, 720);
+  assert.ok(camSettled.zoom > 1.15, 'closeup zoom should ease in');
+  assert.ok(Math.abs(camStart.shakeX) > Math.abs(camSettled.shakeX), 'impact shake must damp to zero');
+  assert.equal(camSettled.shakeX, 0);
+  assert.ok(Math.abs(camSettled.panX) <= ((camSettled.zoom - 1) * 1280) / 2);
+});
+
+test('validatePerformanceTimeline remains backward-compatible with persisted v1 timelines', () => {
+  const legacyV1 = {
+    version: 1,
+    source: 'ai',
+    inputHash: 'abc123',
+    title: 'Legacy Tale',
+    author: 'Tony',
+    titleKicker: 'ANIMATED STORY THEATER',
+    mode: 'story',
+    styleId: 'watercolor_storybook',
+    subtitleMode: 'always',
+    titleBg: '/storybook-forest.webp',
+    titleAct: { start: 0, end: 3.2 },
+    creditsAct: { start: 8.2, end: 12.4 },
+    totalDuration: 12.4,
+    creditsCast: [],
+    scenes: [
+      {
+        id: 'scene-0',
+        sceneNumber: 1,
+        partIndex: 0,
+        name: 'The Beginning',
+        mode: 'story',
+        start: 3.2,
+        end: 8.2,
+        bg: '/storybook-forest.webp',
+        shotType: 'establishing_wide',
+        lighting: 'twilight_blue',
+        transition: 'crossfade',
+        fx: ['fireflies'],
+        kenBurns: { z0: 1.01, z1: 1.06, x0: 0, x1: -10, y0: 0, y1: 0 },
+        actors: [{ id: 'a1', name: 'Fox', cutout: '/fox.png', x: 50, y: 87, scale: 1, h: 408, flipped: false, slotIndex: 0, isDramaLayout: false, emotion: 'idle_calm', emote: 'none', motion: 'none' }],
+        props: [],
+      },
+    ],
+    cues: [
+      {
+        id: 'cue-0',
+        sceneId: 'scene-0',
+        start: 3.2,
+        end: 8.2,
+        durationMs: 5000,
+        kind: 'narration',
+        speakerId: null,
+        actorId: null,
+        speakerName: null,
+        voice: 0,
+        caption: 'Night fell softly.',
+        bubble: null,
+        subtitle: 'Night fell softly.',
+        emotion: 'neutral',
+        motion: 'none',
+        zoom: 1.05,
+        acting: { emotion: 'idle_calm', emote: 'none', motion: 'none' },
+      },
+    ],
+  };
+
+  const validated = validatePerformanceTimeline(legacyV1);
+  assert.ok(validated);
+  assert.equal(validated.subtitleMode, 'auto_smart');
+  assert.equal(validated.scenes[0].lighting, 'night_blue');
+  assert.equal(validated.scenes[0].transition, 'fade');
+  assert.equal(validated.scenes[0].audioMood, 'gentle');
+  assert.equal(validated.cues[0].cameraShot, 'wide');
+  assert.equal(validated.cues[0].cameraShake, 'none');
+  assert.equal(validated.cues[0].sfx, 'none');
+  assert.deepEqual(validated.cues[0].reactions, []);
 });
 
 test('safe image proxy helper enforces HTTPS allowlist, public DNS, MIME sniffing, redirect rejection, and size limits', async () => {

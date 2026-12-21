@@ -2,30 +2,9 @@ import { adventureTopic } from './adventure-topics';
 import { DRAMA_MAX_SCALE, DRAMA_MIN_SCALE, sceneTitle } from './drama';
 import { STAGES, type CanvasNode, type Character, type DramaProject, type StoryCanvas } from './types';
 
-export const PERFORMANCE_SCHEMA_VERSION = 1;
-export const PERFORMANCE_HASH_VERSION = 'story-performance-v1';
+export const PERFORMANCE_SCHEMA_VERSION = 2;
+export const PERFORMANCE_HASH_VERSION = 'story-performance-v2';
 export const FALLBACK_BACKGROUND = '/adventure/scene-rainforest.webp';
-
-const SCENE_ASSET_MATCHERS: ReadonlyArray<{ pattern: RegExp; background: string }> = [
-  { pattern: /\b(?:space|planet\w*|rocket\w*|star\w*|galaxy|moon|alien\w*|astronaut\w*|shuttle)\b/iu, background: '/adventure/scene-space.webp' },
-  { pattern: /\b(?:ocean|sea|coral|whale\w*|shark\w*|dolphin\w*|submarine|reef|beach|island)\b/iu, background: '/adventure/scene-ocean.webp' },
-  { pattern: /\b(?:polar|arctic|antarctic|penguin\w*|glacier|iceberg|igloo)\b/iu, background: '/adventure/scene-polar.webp' },
-  { pattern: /\b(?:winter|snow\w*|frost\w*|sled\w*|blizzard|ski\w*)\b/iu, background: '/adventure/scene-winter.webp' },
-  { pattern: /\b(?:river\w*|bridge\w*|wetland\w*|pond\w*|lake\w*|stream\w*|creek|lily|lotus|marsh|swamp)\b/iu, background: '/adventure/scene-wetlands.webp' },
-  { pattern: /\b(?:museum|dinosaur\w*|fossil\w*|exhibit\w*|gallery|statue\w*)\b/iu, background: '/adventure/scene-museum.webp' },
-  { pattern: /\b(?:farm\w*|barn|meadow|field\w*|orchard|chicken\w*|duck\w*)\b/iu, background: '/farm-home-background.webp' },
-  { pattern: /\b(?:forest|jungle|rainforest|treehouse|woods|waterfall|vine\w*)\b/iu, background: '/adventure/scene-rainforest.webp' },
-];
-
-export function matchScenicAssetBackground(text: string, fallback = FALLBACK_BACKGROUND): string {
-  const sample = text.trim();
-  if (sample) {
-    for (const entry of SCENE_ASSET_MATCHERS) {
-      if (entry.pattern.test(sample)) return entry.background;
-    }
-  }
-  return fallback;
-}
 export const MAX_DRAMA_ACTORS = 8;
 export const MAX_STORY_ACTORS = 4;
 
@@ -51,6 +30,36 @@ export const PERFORMANCE_MOTIONS = [
 ] as const;
 export type PerformanceMotion = (typeof PERFORMANCE_MOTIONS)[number];
 
+export const CAMERA_SHOTS = ['wide', 'medium', 'closeup', 'two_shot'] as const;
+export type CameraShot = (typeof CAMERA_SHOTS)[number];
+
+export const CAMERA_SHAKES = ['none', 'subtle', 'impact'] as const;
+export type CameraShake = (typeof CAMERA_SHAKES)[number];
+
+export const SCENE_TRANSITIONS = ['cut', 'fade', 'iris', 'wipe'] as const;
+export type SceneTransition = (typeof SCENE_TRANSITIONS)[number];
+
+export const LIGHTING_MOODS = [
+  'neutral',
+  'warm_sunlight',
+  'tense_spotlight',
+  'night_blue',
+  'magical_glow',
+] as const;
+export type LightingMood = (typeof LIGHTING_MOODS)[number];
+
+export const AUDIO_MOODS = [
+  'playful',
+  'mysterious',
+  'tense',
+  'triumphant',
+  'gentle',
+] as const;
+export type AudioMood = (typeof AUDIO_MOODS)[number];
+
+export const CUE_SFX = ['none', 'sparkle', 'gasp', 'pop', 'whoosh', 'cheer'] as const;
+export type CueSfx = (typeof CUE_SFX)[number];
+
 export type TheaterEmotionPose =
   | 'excited_hop'
   | 'sad_droop'
@@ -63,10 +72,87 @@ export type TheaterEmote = 'none' | 'sparkle' | 'sweat' | 'exclaim' | 'question'
 
 export type SubtitleMode = 'auto_smart' | 'narration_only';
 
+export type ScenicBackgroundAsset = {
+  id: string;
+  url: string;
+  label: string;
+  tags: string;
+};
+
+export const SCENIC_BACKGROUND_CATALOG: readonly ScenicBackgroundAsset[] = [
+  { id: 'rainforest', url: '/adventure/scene-rainforest.webp', label: 'Rainforest & Treehouse', tags: 'forest, jungle, treehouse, waterfall, woods, nature' },
+  { id: 'wetlands', url: '/adventure/scene-wetlands.webp', label: 'Rivers & Wooden Bridge', tags: 'river, bridge, wetlands, pond, lake, lotus, sunset' },
+  { id: 'ocean', url: '/adventure/scene-ocean.webp', label: 'Ocean & Coral Reef', tags: 'ocean, sea, coral, whale, beach, underwater, island' },
+  { id: 'space', url: '/adventure/scene-space.webp', label: 'Space & Alien Planets', tags: 'space, planet, rocket, stars, galaxy, moon, alien' },
+  { id: 'polar', url: '/adventure/scene-polar.webp', label: 'Polar Ice & Glacier', tags: 'polar, arctic, penguin, glacier, iceberg, igloo' },
+  { id: 'winter', url: '/adventure/scene-winter.webp', label: 'Winter & Snowy Village', tags: 'winter, snow, snowman, frost, sled, cold' },
+  { id: 'museum', url: '/adventure/scene-museum.webp', label: 'Earth & Dinosaur Museum', tags: 'museum, dinosaur, fossil, gallery, exhibit, indoor' },
+  { id: 'farm', url: '/farm-home-background.webp', label: 'Sunny Storybook Farm', tags: 'farm, barn, meadow, field, village, cottage' },
+];
+
+const SCENIC_URL_SET = new Set(SCENIC_BACKGROUND_CATALOG.map((asset) => asset.url));
+
+const SCENE_ASSET_MATCHERS: ReadonlyArray<{ pattern: RegExp; background: string }> = [
+  { pattern: /\b(?:space|planet\w*|rocket\w*|star\w*|galaxy|moon|alien\w*|astronaut\w*|shuttle)\b/iu, background: '/adventure/scene-space.webp' },
+  { pattern: /\b(?:ocean|sea|coral|whale\w*|shark\w*|dolphin\w*|submarine|reef|beach|island)\b/iu, background: '/adventure/scene-ocean.webp' },
+  { pattern: /\b(?:polar|arctic|antarctic|penguin\w*|glacier|iceberg|igloo)\b/iu, background: '/adventure/scene-polar.webp' },
+  { pattern: /\b(?:winter|snow\w*|frost\w*|sled\w*|blizzard|ski\w*)\b/iu, background: '/adventure/scene-winter.webp' },
+  { pattern: /\b(?:river\w*|bridge\w*|wetland\w*|pond\w*|lake\w*|stream\w*|creek|lily|lotus|marsh|swamp)\b/iu, background: '/adventure/scene-wetlands.webp' },
+  { pattern: /\b(?:museum|dinosaur\w*|fossil\w*|exhibit\w*|gallery|statue\w*)\b/iu, background: '/adventure/scene-museum.webp' },
+  { pattern: /\b(?:farm\w*|barn|meadow|field\w*|orchard|chicken\w*|duck\w*)\b/iu, background: '/farm-home-background.webp' },
+  { pattern: /\b(?:forest|jungle|rainforest|treehouse|woods|waterfall|vine\w*)\b/iu, background: '/adventure/scene-rainforest.webp' },
+];
+
+export function matchScenicAssetBackground(text: string, fallback = FALLBACK_BACKGROUND): string {
+  const sample = text.trim();
+  if (sample) {
+    for (const entry of SCENE_ASSET_MATCHERS) {
+      if (entry.pattern.test(sample)) return entry.background;
+    }
+  }
+  return fallback;
+}
+
+export type CueReactionInput = {
+  actorId: string;
+  emotion: PerformanceEmotion;
+  motion: PerformanceMotion;
+};
+
+export type ActorReaction = CueReactionInput & {
+  acting: {
+    emotion: TheaterEmotionPose;
+    emote: TheaterEmote;
+    motion: PerformanceMotion;
+  };
+};
+
 export type CueDirection = {
   emotion: PerformanceEmotion;
   motion: PerformanceMotion;
   zoom: number;
+  cameraShot?: CameraShot;
+  cameraFocusActorId?: string | null;
+  cameraPanX?: number;
+  cameraPanY?: number;
+  cameraShake?: CameraShake;
+  lighting?: LightingMood;
+  sfx?: CueSfx;
+  reactions?: CueReactionInput[];
+};
+
+export type SceneDirection = {
+  sceneId: string;
+  transition: SceneTransition;
+  lighting: LightingMood;
+  audioMood: AudioMood;
+  background?: string | null;
+};
+
+export type DirectorPlan = {
+  audioMood: AudioMood;
+  scenes: SceneDirection[];
+  cues: CueDirection[];
 };
 
 export type PerformanceStoryInput = {
@@ -76,14 +162,18 @@ export type PerformanceStoryInput = {
   content?: string | null;
   canvas?: Partial<Pick<StoryCanvas, 'nodes' | 'adventureTopic' | 'writingType' | 'drama'>> | unknown;
   characterIds?: string[] | null;
-  characterSnapshots?: ReadonlyArray<Partial<Pick<Character, 'id' | 'name' | 'imageUrl' | 'spriteUrl'>>> | unknown;
+  characterSnapshots?: ReadonlyArray<Partial<Pick<Character, 'id' | 'name' | 'species' | 'traits' | 'imageUrl' | 'spriteUrl'>>> | unknown;
 };
 
-export type PerformanceCharacterSource = Partial<Pick<Character, 'id' | 'name' | 'imageUrl' | 'spriteUrl'>>;
+export type PerformanceCharacterSource = Partial<
+  Pick<Character, 'id' | 'name' | 'species' | 'traits' | 'imageUrl' | 'spriteUrl'>
+>;
 
 export type CanonicalActor = {
   id: string;
   label: string;
+  species?: string;
+  traits?: string;
   sprite?: string;
   portrait?: string;
   cutout?: string;
@@ -114,6 +204,7 @@ export type CanonicalPanel = {
   partIndex: number;
   sceneName: string;
   background: string;
+  backgroundLocked: boolean;
   durationMs: number;
   cast: CanonicalActor[];
   props: CanonicalProp[];
@@ -158,8 +249,9 @@ export type PerformanceScene = {
   end: number;
   bg: string;
   shotType: 'establishing_wide' | 'two_shot_stage';
-  lighting: 'daylight_crisp' | 'twilight_blue';
-  transition: 'crossfade';
+  lighting: LightingMood;
+  transition: SceneTransition;
+  audioMood: AudioMood;
   fx: string[];
   kenBurns: { z0: number; z1: number; x0: number; x1: number; y0: number; y1: number };
   actors: PerformanceActor[];
@@ -183,6 +275,15 @@ export type PerformanceCue = {
   emotion: PerformanceEmotion;
   motion: PerformanceMotion;
   zoom: number;
+  cameraShot: CameraShot;
+  cameraFocusActorId: string | null;
+  cameraPanX: number;
+  cameraPanY: number;
+  cameraZoom: number;
+  cameraShake: CameraShake;
+  lighting: LightingMood;
+  sfx: CueSfx;
+  reactions: ActorReaction[];
   acting: {
     emotion: TheaterEmotionPose;
     emote: TheaterEmote;
@@ -199,6 +300,7 @@ export type PerformanceTimeline = {
   titleKicker: string;
   mode: 'story' | 'drama';
   styleId: string;
+  audioMood: AudioMood;
   subtitleMode: SubtitleMode;
   titleBg: string;
   titleAct: { start: number; end: number };
@@ -209,9 +311,35 @@ export type PerformanceTimeline = {
   cues: PerformanceCue[];
 };
 
+export type AiDirectorPromptPayload = {
+  title: string;
+  mode: 'story' | 'drama';
+  scenicCatalog: Array<{ id: string; url: string; label: string; tags: string }>;
+  characters: Array<{ id: string; name: string; species?: string; traits?: string }>;
+  scenes: Array<{
+    sceneId: string;
+    sceneNumber: number;
+    name: string;
+    currentBackground: string;
+    backgroundLocked: boolean;
+    cast: Array<{ id: string; name: string; x: number; y: number; scale: number; flipped: boolean }>;
+  }>;
+  cues: Array<{
+    index: number;
+    cueId: string;
+    sceneId: string;
+    kind: CanonicalPanel['kind'];
+    speakerId: string | null;
+    speakerName: string | null;
+    text: string;
+  }>;
+};
+
 type CastMember = {
   id: string;
   label: string;
+  species?: string;
+  traits?: string;
   sprite?: string;
   portrait?: string;
 };
@@ -227,12 +355,13 @@ const STORY_SLOT_PRESETS: readonly (readonly number[])[] = [
 
 const travelWords =
   /\b(?:walk\w*|ran|run\w*|rush\w*|chase\w*|fli(?:es|ght)|flew|fly\w*|swam|swim\w*|danc\w*|jump\w*|climb\w*|escap\w*|roll\w*|dash\w*|cross\w*)\b/iu;
-const dramaticWords = /\b(?:storm|dark|afraid|scared|night|alone|lost|shadow|thunder|monster)\b/iu;
-const happyWords = /\b(?:happy|glad|smile\w*|laugh\w*|yay|hurray|wonderful|celebrat\w*|excited|joy\w*|cheer\w*|love\w*|great|awesome)\b/iu;
+const dramaticWords = /\b(?:storm|dark|afraid|scared|night|alone|lost|shadow|thunder|monster|nervous)\b/iu;
+const magicWords = /\b(?:magic\w*|glow\w*|lantern\w*|star\w*|sparkl\w*|rainbow|secret|mystery|wonder|golden|shimmer\w*|enchant\w*)\b/iu;
+const happyWords = /\b(?:happy|glad|smile\w*|laugh\w*|yay|hurray|wonderful|celebrat\w*|excited|joy\w*|cheer\w*|love\w*|great|awesome|safe|found)\b/iu;
 const sadWords = /\b(?:sad|cry|cried|crying|tears?|sorry|alone|miss(?:ed|ing)?|lost|sigh\w*|lonely|hurt|weep\w*)\b/iu;
 const angryWords = /\b(?:angry|mad|furious|shout\w*|yell\w*|stop|unfair|glare\w*|roar\w*|grump\w*)\b/iu;
-const fearfulWords = /\b(?:afraid|scared|fear\w*|dark|storm|monster|hide|hid|trembl\w*|shiver\w*|nervous|danger\w*)\b/iu;
-const surprisedWords = /\b(?:surpris\w*|wow|whoa|gasp\w*|suddenly|amazing|discover\w*|shock\w*|incredible|what\?!)\b/iu;
+const fearfulWords = /\b(?:afraid|scared|fear\w*|dark|storm|monster|hide|hid|trembl\w*|shiver\w*|nervous|danger\w*|vanish\w*)\b/iu;
+const surprisedWords = /\b(?:surpris\w*|wow|whoa|gasp\w*|suddenly|amazing|discover\w*|shock\w*|incredible|what\?!|vanish\w*)\b/iu;
 
 function clamp(n: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, n));
@@ -412,13 +541,17 @@ function resolveCanonicalCast(
     if (!id) return;
     const sprite = sanitizeImageSource(entry.spriteUrl);
     const portrait = sanitizeImageSource(entry.imageUrl);
+    const species = typeof entry.species === 'string' && entry.species.trim() ? entry.species.trim().slice(0, 60) : undefined;
+    const traits = typeof entry.traits === 'string' && entry.traits.trim() ? entry.traits.trim().slice(0, 120) : undefined;
     const existing = byId.get(id);
     if (existing) {
       if (!existing.label && label) existing.label = label;
+      existing.species ||= species;
+      existing.traits ||= traits;
       existing.sprite ||= sprite;
       existing.portrait ||= portrait;
     } else if (label) {
-      const member: CastMember = { id, label, sprite, portrait };
+      const member: CastMember = { id, label, species, traits, sprite, portrait };
       byId.set(id, member);
       cast.push(member);
     }
@@ -430,6 +563,8 @@ function resolveCanonicalCast(
     upsert({
       id,
       name: (typeof snap?.name === 'string' && snap.name.trim()) || db?.name || '',
+      species: snap?.species || db?.species,
+      traits: snap?.traits || db?.traits,
       spriteUrl: sanitizeImageSource(snap?.spriteUrl) || sanitizeImageSource(db?.spriteUrl),
       imageUrl: sanitizeImageSource(snap?.imageUrl) || sanitizeImageSource(db?.imageUrl),
     });
@@ -604,12 +739,11 @@ export function buildCanonicalPanels(
       ]
         .filter(Boolean)
         .join(' ');
-      const bg =
-        sanitizeImageSource(scene.backgroundImageUrl) ||
-        defaultSettingBg ||
-        matchScenicAssetBackground(sceneHintText);
+      const explicitSceneBg = sanitizeImageSource(scene.backgroundImageUrl);
+      const lockedBg = explicitSceneBg || defaultSettingBg;
+      const bg = lockedBg || matchScenicAssetBackground(sceneHintText);
+      const backgroundLocked = Boolean(lockedBg);
 
-      // Preserve ALL up to 8 Drama actors with exact bottom-center x/y, scale, flipped
       const sceneActors: CanonicalActor[] = [];
       const seenActorIds = new Set<string>();
       for (const rawActor of (scene.actors ?? []).slice(0, MAX_DRAMA_ACTORS)) {
@@ -624,6 +758,8 @@ export function buildCanonicalPanels(
         sceneActors.push({
           id: member.id,
           label: member.label,
+          species: member.species,
+          traits: member.traits,
           sprite: member.sprite,
           portrait: member.portrait,
           cutout: member.sprite || member.portrait,
@@ -655,7 +791,6 @@ export function buildCanonicalPanels(
         const lineKind: CanonicalPanel['kind'] =
           isAction || !speaker ? 'narration' : line.kind === 'thought' ? 'thought' : 'dialogue';
 
-        // Keep all Drama actors in their exact positions; if a speaker wasn't placed in scene.actors, append cleanly without shifting existing actors
         let panelCast = sceneActors;
         if (speaker && !sceneActors.some((a) => a.id === speaker.id) && sceneActors.length < MAX_DRAMA_ACTORS) {
           const slotIdx = sceneActors.length;
@@ -664,6 +799,8 @@ export function buildCanonicalPanels(
             {
               id: speaker.id,
               label: speaker.label,
+              species: speaker.species,
+              traits: speaker.traits,
               sprite: speaker.sprite,
               portrait: speaker.portrait,
               cutout: speaker.sprite || speaker.portrait,
@@ -692,6 +829,7 @@ export function buildCanonicalPanels(
             partIndex: sceneIdx,
             sceneName: name,
             background: bg,
+            backgroundLocked,
             durationMs: Math.max(4200, 1600 + Array.from(caption).length * 72),
             cast: panelCast,
             props: [],
@@ -717,7 +855,9 @@ export function buildCanonicalPanels(
     const sceneName = STAGES[partIndex] || `Scene ${sceneIdx + 1}`;
     const sceneText = normalizedWords(text);
     const setting = settings.find((asset) => mentions(sceneText, asset.label));
-    const bg = setting?.source || defaultSettingBg || matchScenicAssetBackground(text);
+    const lockedBg = setting?.source || defaultSettingBg;
+    const bg = lockedBg || matchScenicAssetBackground(text);
+    const backgroundLocked = Boolean(lockedBg);
 
     const segments = text.split(/(\u201c[^\u201d]+\u201d|"[^"]+")/g);
     const parsedEntries: Array<{ caption: string; speaker?: CastMember }> = [];
@@ -733,8 +873,6 @@ export function buildCanonicalPanels(
       }
     }
 
-    // Collect stable scene cast: all speakers in this scene + mentioned characters (or full cast fallback),
-    // STRICTLY sorted in canonical cast order so speaking characters NEVER jump to slot 0 (x=31%).
     const mentioned = cast.filter((member) => mentions(sceneText, member.label));
     const speakersInScene = parsedEntries
       .map((entry) => entry.speaker)
@@ -750,6 +888,8 @@ export function buildCanonicalPanels(
       return {
         id: member.id,
         label: member.label,
+        species: member.species,
+        traits: member.traits,
         sprite: member.sprite,
         portrait: member.portrait,
         cutout: member.sprite || member.portrait,
@@ -778,6 +918,7 @@ export function buildCanonicalPanels(
         partIndex,
         sceneName,
         background: bg,
+        backgroundLocked,
         durationMs: Math.max(4200, 1600 + Array.from(caption).length * 72),
         cast: stableSceneActors,
         props: props.filter((prop) => mentions(panelText, prop.label)).slice(0, 2),
@@ -787,6 +928,81 @@ export function buildCanonicalPanels(
   }
 
   return storyPanels;
+}
+
+/**
+ * Build rich structured context for the AI Director LLM so it can plan
+ * camera shots, lighting, transitions, listener reactions, SFX, score mood,
+ * and scenic backgrounds cohesively across the story arc.
+ */
+export function buildAiDirectorPayload(
+  story: PerformanceStoryInput,
+  panels: ReadonlyArray<CanonicalPanel>,
+): AiDirectorPromptPayload {
+  const charMap = new Map<string, { id: string; name: string; species?: string; traits?: string }>();
+  const sceneMap = new Map<
+    string,
+    {
+      sceneId: string;
+      sceneNumber: number;
+      name: string;
+      currentBackground: string;
+      backgroundLocked: boolean;
+      cast: Array<{ id: string; name: string; x: number; y: number; scale: number; flipped: boolean }>;
+    }
+  >();
+
+  for (const panel of panels) {
+    for (const actor of panel.cast) {
+      if (!charMap.has(actor.id)) {
+        charMap.set(actor.id, {
+          id: actor.id,
+          name: actor.label,
+          ...(actor.species ? { species: actor.species } : {}),
+          ...(actor.traits ? { traits: actor.traits } : {}),
+        });
+      }
+    }
+    if (!sceneMap.has(panel.sceneId)) {
+      sceneMap.set(panel.sceneId, {
+        sceneId: panel.sceneId,
+        sceneNumber: panel.sceneNumber,
+        name: panel.sceneName,
+        currentBackground: panel.background,
+        backgroundLocked: panel.backgroundLocked,
+        cast: panel.cast.map((actor) => ({
+          id: actor.id,
+          name: actor.label,
+          x: Math.round(actor.x * 10) / 10,
+          y: Math.round(actor.y * 10) / 10,
+          scale: Math.round(actor.scale * 100) / 100,
+          flipped: actor.flipped,
+        })),
+      });
+    }
+  }
+
+  return {
+    title: (story.title || '').trim() || 'Untitled Story',
+    mode: panels[0]?.mode ?? 'story',
+    scenicCatalog: SCENIC_BACKGROUND_CATALOG.map((item) => ({
+      id: item.id,
+      url: item.url,
+      label: item.label,
+      tags: item.tags,
+    })),
+    characters: Array.from(charMap.values()),
+    scenes: Array.from(sceneMap.values()),
+    cues: panels.map((panel, index) => ({
+      index,
+      cueId: panel.cueId,
+      sceneId: panel.sceneId,
+      kind: panel.kind,
+      speakerId: panel.speakerId ?? null,
+      speakerName: panel.speakerLabel ?? null,
+      text: panel.caption,
+    })),
+  };
 }
 
 /**
@@ -817,6 +1033,7 @@ export function computeStoryPerformanceHash(
       partIndex: panel.partIndex,
       sceneName: panel.sceneName,
       background: panel.background,
+      backgroundLocked: panel.backgroundLocked,
       durationMs: panel.durationMs,
       cast: panel.cast.map((actor) => ({
         id: actor.id,
@@ -860,7 +1077,84 @@ export function emotionToTheaterActing(
   }
 }
 
-export function sanitizeCueDirection(raw: unknown): CueDirection {
+export function normalizeLightingMood(raw: unknown, fallback: LightingMood = 'warm_sunlight'): LightingMood {
+  if (typeof raw === 'string') {
+    if (LIGHTING_MOODS.includes(raw as LightingMood)) return raw as LightingMood;
+    if (raw === 'daylight_crisp') return 'warm_sunlight';
+    if (raw === 'twilight_blue') return 'night_blue';
+  }
+  return fallback;
+}
+
+export function normalizeSceneTransition(raw: unknown, fallback: SceneTransition = 'fade'): SceneTransition {
+  if (typeof raw === 'string') {
+    if (SCENE_TRANSITIONS.includes(raw as SceneTransition)) return raw as SceneTransition;
+    if (raw === 'crossfade') return 'fade';
+  }
+  return fallback;
+}
+
+export function normalizeAudioMood(raw: unknown, fallback: AudioMood = 'gentle'): AudioMood {
+  if (typeof raw === 'string' && AUDIO_MOODS.includes(raw as AudioMood)) {
+    return raw as AudioMood;
+  }
+  return fallback;
+}
+
+export function normalizeCameraShot(raw: unknown, fallback: CameraShot = 'wide'): CameraShot {
+  if (typeof raw === 'string' && CAMERA_SHOTS.includes(raw as CameraShot)) {
+    return raw as CameraShot;
+  }
+  return fallback;
+}
+
+export function normalizeCameraShake(raw: unknown, fallback: CameraShake = 'none'): CameraShake {
+  if (typeof raw === 'string' && CAMERA_SHAKES.includes(raw as CameraShake)) {
+    return raw as CameraShake;
+  }
+  return fallback;
+}
+
+export function normalizeCueSfx(raw: unknown, fallback: CueSfx = 'none'): CueSfx {
+  if (typeof raw === 'string' && CUE_SFX.includes(raw as CueSfx)) {
+    return raw as CueSfx;
+  }
+  return fallback;
+}
+
+function zoomBoundsForShot(shot: CameraShot): { min: number; max: number; defaultZoom: number } {
+  switch (shot) {
+    case 'closeup':
+      return { min: 1.12, max: 1.38, defaultZoom: 1.24 };
+    case 'medium':
+      return { min: 1.06, max: 1.22, defaultZoom: 1.12 };
+    case 'two_shot':
+      return { min: 1.04, max: 1.18, defaultZoom: 1.09 };
+    default:
+      return { min: 1.01, max: 1.14, defaultZoom: 1.05 };
+  }
+}
+
+function derivePanForFocusActor(
+  shot: CameraShot,
+  focusActor: Pick<CanonicalActor, 'x' | 'y'> | undefined,
+): { panX: number; panY: number } {
+  if (!focusActor || shot === 'wide') return { panX: 0, panY: 0 };
+  const strengthX = shot === 'closeup' ? 0.48 : shot === 'medium' ? 0.28 : 0.16;
+  const strengthY = shot === 'closeup' ? 0.26 : shot === 'medium' ? 0.14 : 0.08;
+  // Pan shifts camera center toward the actor: actor on right (x > 50) shifts world left (negative panX)
+  const panX = clamp((50 - focusActor.x) * strengthX, -22, 22);
+  const actorMidY = clamp(focusActor.y - 22, 25, 85);
+  const panY = clamp((54 - actorMidY) * strengthY, -10, 10);
+  return {
+    panX: Math.round(panX * 100) / 100,
+    panY: Math.round(panY * 100) / 100,
+  };
+}
+
+export function sanitizeCueDirection(raw: unknown, panel?: CanonicalPanel): CueDirection {
+  const validActorIds = panel ? new Set(panel.cast.map((a) => a.id)) : null;
+
   if (Array.isArray(raw)) {
     const [emotion, motion, zoom] = raw;
     return {
@@ -870,22 +1164,168 @@ export function sanitizeCueDirection(raw: unknown): CueDirection {
       motion: PERFORMANCE_MOTIONS.includes(motion as PerformanceMotion)
         ? (motion as PerformanceMotion)
         : 'none',
-      zoom: clamp(finiteNumber(zoom, 1.05), 1.02, 1.12),
+      zoom: clamp(finiteNumber(zoom, 1.05), 1.01, 1.38),
     };
   }
   if (raw && typeof raw === 'object') {
     const obj = raw as Record<string, unknown>;
+    const emotion = PERFORMANCE_EMOTIONS.includes(obj.emotion as PerformanceEmotion)
+      ? (obj.emotion as PerformanceEmotion)
+      : 'neutral';
+    const motion = PERFORMANCE_MOTIONS.includes(obj.motion as PerformanceMotion)
+      ? (obj.motion as PerformanceMotion)
+      : 'none';
+    const cameraShot = obj.cameraShot !== undefined ? normalizeCameraShot(obj.cameraShot) : undefined;
+    const bounds = zoomBoundsForShot(cameraShot ?? 'wide');
+    const rawZoom = obj.cameraZoom ?? obj.zoom;
+    const zoom = clamp(finiteNumber(rawZoom, bounds.defaultZoom), bounds.min, bounds.max);
+
+    let cameraFocusActorId: string | null | undefined;
+    if (typeof obj.cameraFocusActorId === 'string' && obj.cameraFocusActorId.trim()) {
+      const candidate = obj.cameraFocusActorId.trim();
+      cameraFocusActorId = !validActorIds || validActorIds.has(candidate) ? candidate : panel?.speakerId ?? null;
+    } else if (obj.cameraFocusActorId === null) {
+      cameraFocusActorId = null;
+    }
+
+    const reactions: CueReactionInput[] = [];
+    if (Array.isArray(obj.reactions)) {
+      const seen = new Set<string>();
+      for (const item of obj.reactions.slice(0, MAX_DRAMA_ACTORS)) {
+        if (!item || typeof item !== 'object') continue;
+        const r = item as Record<string, unknown>;
+        const actorId = typeof r.actorId === 'string' ? r.actorId.trim() : '';
+        if (!actorId || seen.has(actorId)) continue;
+        if (panel?.speakerId && actorId === panel.speakerId) continue;
+        if (validActorIds && !validActorIds.has(actorId)) continue;
+        seen.add(actorId);
+        reactions.push({
+          actorId,
+          emotion: PERFORMANCE_EMOTIONS.includes(r.emotion as PerformanceEmotion)
+            ? (r.emotion as PerformanceEmotion)
+            : 'neutral',
+          motion: PERFORMANCE_MOTIONS.includes(r.motion as PerformanceMotion)
+            ? (r.motion as PerformanceMotion)
+            : 'none',
+        });
+      }
+    }
+
     return {
-      emotion: PERFORMANCE_EMOTIONS.includes(obj.emotion as PerformanceEmotion)
-        ? (obj.emotion as PerformanceEmotion)
-        : 'neutral',
-      motion: PERFORMANCE_MOTIONS.includes(obj.motion as PerformanceMotion)
-        ? (obj.motion as PerformanceMotion)
-        : 'none',
-      zoom: clamp(finiteNumber(obj.zoom, 1.05), 1.02, 1.12),
+      emotion,
+      motion,
+      zoom,
+      ...(cameraShot ? { cameraShot } : {}),
+      ...(cameraFocusActorId !== undefined ? { cameraFocusActorId } : {}),
+      ...(obj.cameraPanX !== undefined ? { cameraPanX: clamp(finiteNumber(obj.cameraPanX, 0), -24, 24) } : {}),
+      ...(obj.cameraPanY !== undefined ? { cameraPanY: clamp(finiteNumber(obj.cameraPanY, 0), -12, 12) } : {}),
+      ...(obj.cameraShake !== undefined ? { cameraShake: normalizeCameraShake(obj.cameraShake) } : {}),
+      ...(obj.lighting !== undefined ? { lighting: normalizeLightingMood(obj.lighting) } : {}),
+      ...(obj.sfx !== undefined ? { sfx: normalizeCueSfx(obj.sfx) } : {}),
+      ...(reactions.length ? { reactions } : {}),
     };
   }
   return { emotion: 'neutral', motion: 'none', zoom: 1.05 };
+}
+
+/**
+ * Parses either the rich structured DirectorPlan JSON object OR legacy array-of-tuples
+ * LLM output into a strictly validated DirectorPlan.
+ */
+export function parseAiDirectorReply(
+  reply: string,
+  panels: ReadonlyArray<CanonicalPanel>,
+): DirectorPlan | null {
+  const trimmed = reply.trim();
+  if (!trimmed) return null;
+
+  // Strip optional markdown code fences
+  const cleaned = trimmed
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+
+  let parsed: unknown = null;
+  const objStart = cleaned.indexOf('{');
+  const objEnd = cleaned.lastIndexOf('}');
+  const arrStart = cleaned.indexOf('[');
+  const arrEnd = cleaned.lastIndexOf(']');
+
+  if (objStart >= 0 && objEnd > objStart && (arrStart < 0 || objStart < arrStart)) {
+    try {
+      parsed = JSON.parse(cleaned.slice(objStart, objEnd + 1));
+    } catch {
+      parsed = null;
+    }
+  }
+  if (parsed === null && arrStart >= 0 && arrEnd > arrStart) {
+    try {
+      parsed = JSON.parse(cleaned.slice(arrStart, arrEnd + 1));
+    } catch {
+      parsed = null;
+    }
+  }
+  if (!parsed) return null;
+
+  // Legacy array-of-tuples format compatibility
+  if (Array.isArray(parsed)) {
+    if (parsed.length !== panels.length) return null;
+    const fallback = buildFallbackDirectorPlan(panels);
+    return {
+      audioMood: fallback.audioMood,
+      scenes: fallback.scenes,
+      cues: parsed.map((row, idx) => ({
+        ...fallback.cues[idx],
+        ...sanitizeCueDirection(row, panels[idx]),
+      })),
+    };
+  }
+
+  if (typeof parsed !== 'object') return null;
+  const root = parsed as Record<string, unknown>;
+  if (!Array.isArray(root.cues) || root.cues.length !== panels.length) return null;
+
+  const fallback = buildFallbackDirectorPlan(panels);
+  const rawScenes = Array.isArray(root.scenes) ? root.scenes : [];
+  const rawSceneById = new Map<string, Record<string, unknown>>();
+  for (const item of rawScenes) {
+    if (item && typeof item === 'object' && !Array.isArray(item)) {
+      const rec = item as Record<string, unknown>;
+      if (typeof rec.sceneId === 'string' && rec.sceneId) {
+        rawSceneById.set(rec.sceneId, rec);
+      }
+    }
+  }
+
+  const scenes: SceneDirection[] = fallback.scenes.map((fbScene) => {
+    const rec = rawSceneById.get(fbScene.sceneId);
+    if (!rec) return fbScene;
+    const candidateBg = typeof rec.background === 'string' ? rec.background.trim() : '';
+    const validCatalogBg = SCENIC_URL_SET.has(candidateBg) ? candidateBg : null;
+    return {
+      sceneId: fbScene.sceneId,
+      transition: normalizeSceneTransition(rec.transition, fbScene.transition),
+      lighting: normalizeLightingMood(rec.lighting, fbScene.lighting),
+      audioMood: normalizeAudioMood(rec.audioMood, fbScene.audioMood),
+      background: validCatalogBg,
+    };
+  });
+
+  const cues: CueDirection[] = root.cues.map((rawCue, idx) => {
+    const fbCue = fallback.cues[idx];
+    const sanitized = sanitizeCueDirection(rawCue, panels[idx]);
+    return {
+      ...fbCue,
+      ...sanitized,
+      reactions: sanitized.reactions ?? fbCue.reactions,
+    };
+  });
+
+  return {
+    audioMood: normalizeAudioMood(root.audioMood, fallback.audioMood),
+    scenes,
+    cues,
+  };
 }
 
 export function withinAiDirectorLimits(lines: readonly string[]): boolean {
@@ -899,13 +1339,45 @@ export function withinAiDirectorLimits(lines: readonly string[]): boolean {
   return true;
 }
 
+function inferListenerReaction(
+  speakerEmotion: PerformanceEmotion,
+  cueText: string,
+): { emotion: PerformanceEmotion; motion: PerformanceMotion } | null {
+  switch (speakerEmotion) {
+    case 'surprised':
+      return { emotion: 'surprised', motion: 'none' };
+    case 'fearful':
+      return { emotion: 'fearful', motion: 'none' };
+    case 'angry':
+      return { emotion: 'fearful', motion: 'step_back' };
+    case 'happy':
+      return happyWords.test(cueText) ? { emotion: 'happy', motion: 'none' } : null;
+    case 'sad':
+      return { emotion: 'sad', motion: 'none' };
+    default:
+      return null;
+  }
+}
+
 /**
- * Deterministic rule-based fallback director so timeouts, upstream failures,
- * stale claims, or oversized stories still produce a clean, expressive timeline.
+ * Deterministic rule-based fallback director producing full cinematic direction
+ * (camera shots/pan/shake, scene transitions, atmospheric lighting, listener reactions,
+ * dynamic audio mood, and procedural SFX).
  */
-export function buildFallbackDirections(panels: ReadonlyArray<CanonicalPanel>): CueDirection[] {
+export function buildFallbackDirectorPlan(panels: ReadonlyArray<CanonicalPanel>): DirectorPlan {
   const seenSpeakers = new Set<string>();
-  return panels.map((panel, index) => {
+  const sceneIds: string[] = [];
+  const scenePanelsMap = new Map<string, CanonicalPanel[]>();
+
+  for (const panel of panels) {
+    if (!scenePanelsMap.has(panel.sceneId)) {
+      sceneIds.push(panel.sceneId);
+      scenePanelsMap.set(panel.sceneId, []);
+    }
+    scenePanelsMap.get(panel.sceneId)!.push(panel);
+  }
+
+  const cues: CueDirection[] = panels.map((panel, index) => {
     const text = panel.caption;
     let emotion: PerformanceEmotion = 'neutral';
     if (surprisedWords.test(text) || /\?!|!\?/.test(text)) {
@@ -925,46 +1397,181 @@ export function buildFallbackDirections(panels: ReadonlyArray<CanonicalPanel>): 
     if (actorKey) seenSpeakers.add(actorKey);
 
     let motion: PerformanceMotion = 'none';
-    if (firstAppearance || panel.moving) {
+    if (firstAppearance && panel.moving) {
       motion = 'enter_walk';
-    } else if ((emotion === 'fearful' || emotion === 'sad') && index % 2 === 1) {
+    } else if (emotion === 'fearful' || (emotion === 'sad' && index % 2 === 1)) {
       motion = 'step_back';
     } else if (
       panel.kind === 'dialogue' &&
       (emotion === 'happy' || emotion === 'angry' || emotion === 'surprised') &&
-      index % 3 === 1
+      index % 2 === 1
     ) {
       motion = 'step_closer';
     }
 
-    let zoom = 1.04;
-    if (index === 0) {
-      zoom = 1.03;
-    } else if (emotion === 'surprised' || emotion === 'angry') {
-      zoom = 1.1;
-    } else if (panel.kind === 'dialogue' || panel.kind === 'thought') {
-      zoom = 1.07;
-    } else if (emotion === 'fearful' || emotion === 'sad') {
-      zoom = 1.08;
+    // ① Camera shot, focus, zoom, shake
+    let cameraShot: CameraShot = 'wide';
+    if (panel.kind === 'narration') {
+      cameraShot = 'wide';
+    } else if (emotion === 'surprised' || emotion === 'fearful' || emotion === 'angry' || panel.kind === 'thought') {
+      cameraShot = 'closeup';
+    } else if (panel.cast.length === 2 && panel.kind === 'dialogue') {
+      cameraShot = 'two_shot';
+    } else if (panel.speakerId) {
+      cameraShot = 'medium';
     }
 
-    return { emotion, motion, zoom };
+    const focusActor = panel.speakerId ? panel.cast.find((a) => a.id === panel.speakerId) : undefined;
+    const { panX, panY } = derivePanForFocusActor(cameraShot, focusActor);
+    const bounds = zoomBoundsForShot(cameraShot);
+    const zoom =
+      cameraShot === 'closeup'
+        ? emotion === 'surprised' || emotion === 'angry'
+          ? 1.26
+          : 1.2
+        : cameraShot === 'medium'
+          ? 1.12
+          : cameraShot === 'two_shot'
+            ? 1.08
+            : clamp(1.04 + (index % 3) * 0.02, bounds.min, bounds.max);
+
+    const cameraShake: CameraShake =
+      emotion === 'angry' || (emotion === 'surprised' && text.includes('!'))
+        ? 'impact'
+        : emotion === 'fearful'
+          ? 'subtle'
+          : 'none';
+
+    // ② Atmospheric lighting
+    let lighting: LightingMood = 'warm_sunlight';
+    if (dramaticWords.test(text)) {
+      lighting = emotion === 'fearful' ? 'tense_spotlight' : 'night_blue';
+    } else if (magicWords.test(text)) {
+      lighting = 'magical_glow';
+    } else if (emotion === 'surprised' || emotion === 'angry') {
+      lighting = 'tense_spotlight';
+    } else if (emotion === 'sad') {
+      lighting = 'night_blue';
+    } else if (emotion === 'neutral' && panel.kind === 'narration') {
+      lighting = 'neutral';
+    }
+
+    // ③ Listener reactions for non-speaking cast on stage
+    const reactions: CueReactionInput[] = [];
+    if (panel.speakerId && panel.cast.length > 1) {
+      const inferred = inferListenerReaction(emotion, text);
+      if (inferred) {
+        for (const listener of panel.cast) {
+          if (listener.id === panel.speakerId) continue;
+          reactions.push({
+            actorId: listener.id,
+            emotion: inferred.emotion,
+            motion: inferred.motion,
+          });
+          if (reactions.length >= 2) break;
+        }
+      }
+    }
+
+    // ④ Procedural SFX
+    let sfx: CueSfx = 'none';
+    if (emotion === 'surprised') {
+      sfx = 'gasp';
+    } else if (panel.kind === 'thought') {
+      sfx = 'pop';
+    } else if (/\b(?:hurray|yay|cheer\w*|hooray|celebrat\w*)\b/iu.test(text)) {
+      sfx = 'cheer';
+    } else if (magicWords.test(text) || emotion === 'happy') {
+      sfx = 'sparkle';
+    } else if (motion === 'enter_walk' || panel.moving) {
+      sfx = 'whoosh';
+    }
+
+    return {
+      emotion,
+      motion,
+      zoom,
+      cameraShot,
+      cameraFocusActorId: focusActor?.id ?? null,
+      cameraPanX: panX,
+      cameraPanY: panY,
+      cameraShake,
+      lighting,
+      sfx,
+      reactions,
+    };
   });
+
+  const scenes: SceneDirection[] = sceneIds.map((sceneId, sIdx) => {
+    const groupPanels = scenePanelsMap.get(sceneId) ?? [];
+    const joinedText = groupPanels.map((p) => p.caption).join(' ');
+    const isLast = sIdx === sceneIds.length - 1;
+    let audioMood: AudioMood = 'gentle';
+    let lighting: LightingMood = 'warm_sunlight';
+
+    if (dramaticWords.test(joinedText)) {
+      audioMood = 'tense';
+      lighting = 'night_blue';
+    } else if (magicWords.test(joinedText)) {
+      audioMood = isLast && happyWords.test(joinedText) ? 'triumphant' : 'mysterious';
+      lighting = 'magical_glow';
+    } else if (isLast && happyWords.test(joinedText)) {
+      audioMood = 'triumphant';
+      lighting = 'warm_sunlight';
+    } else if (happyWords.test(joinedText)) {
+      audioMood = 'playful';
+      lighting = 'warm_sunlight';
+    }
+
+    const transitions: SceneTransition[] = ['fade', 'iris', 'wipe'];
+    const transition: SceneTransition = sIdx === 0 ? 'fade' : transitions[sIdx % transitions.length];
+
+    return {
+      sceneId,
+      transition,
+      lighting,
+      audioMood,
+      background: null,
+    };
+  });
+
+  return {
+    audioMood: scenes[0]?.audioMood ?? 'gentle',
+    scenes,
+    cues,
+  };
+}
+
+export function buildFallbackDirections(panels: ReadonlyArray<CanonicalPanel>): CueDirection[] {
+  return buildFallbackDirectorPlan(panels).cues;
 }
 
 export function buildPerformanceTimeline(params: {
   story: PerformanceStoryInput;
   panels: ReadonlyArray<CanonicalPanel>;
   directions?: ReadonlyArray<CueDirection>;
+  directorPlan?: DirectorPlan;
   source: 'ai' | 'fallback';
   inputHash: string;
   author?: string;
 }): PerformanceTimeline {
   const { story, panels, source, inputHash, author = '' } = params;
-  const fallbackDirs = buildFallbackDirections(panels);
-  const directions = panels.map((_, i) =>
-    params.directions?.[i] ? sanitizeCueDirection(params.directions[i]) : fallbackDirs[i],
+  const fallbackPlan = buildFallbackDirectorPlan(panels);
+  const planScenesById = new Map(
+    (params.directorPlan?.scenes ?? fallbackPlan.scenes).map((sc) => [sc.sceneId, sc]),
   );
+
+  const directions: CueDirection[] = panels.map((panel, i) => {
+    const rawDir = params.directorPlan?.cues?.[i] ?? params.directions?.[i];
+    if (!rawDir) return fallbackPlan.cues[i];
+    const fb = fallbackPlan.cues[i];
+    const clean = sanitizeCueDirection(rawDir, panel);
+    return {
+      ...fb,
+      ...clean,
+      reactions: clean.reactions ?? fb.reactions,
+    };
+  });
 
   const titleDuration = 3.2;
   const creditsDuration = 4.2;
@@ -974,8 +1581,6 @@ export function buildPerformanceTimeline(params: {
   const cues: PerformanceCue[] = [];
   const creditsCastMap = new Map<string, { id: string; name: string; cutout: string }>();
 
-  // Group consecutive panels belonging to the same sceneId so characters remain continuously staged
-  // across multi-line dialogue scenes without resetting entry animations on every line.
   const sceneGroups: Array<{
     sceneId: string;
     items: Array<{ panel: CanonicalPanel; direction: CueDirection; panelIndex: number }>;
@@ -998,13 +1603,13 @@ export function buildPerformanceTimeline(params: {
   for (let groupIdx = 0; groupIdx < sceneGroups.length; groupIdx++) {
     const group = sceneGroups[groupIdx];
     const firstPanel = group.items[0].panel;
+    const sceneDir = planScenesById.get(group.sceneId);
     const sceneStart = cursorTime;
     const sceneCues: PerformanceCue[] = [];
     const sceneActorMap = new Map<string, CanonicalActor>();
     const scenePropMap = new Map<string, CanonicalProp>();
 
     let maxZoom = 1.04;
-    let isDramatic = false;
 
     for (const { panel, direction } of group.items) {
       const cueDurationSec = Math.max(2.2, panel.durationMs / 1000);
@@ -1012,10 +1617,7 @@ export function buildPerformanceTimeline(params: {
       const cueEnd = cueStart + cueDurationSec;
       cursorTime = cueEnd;
 
-      maxZoom = Math.max(maxZoom, direction.zoom);
-      if (dramaticWords.test(panel.caption) || direction.emotion === 'fearful') {
-        isDramatic = true;
-      }
+      maxZoom = Math.max(maxZoom, clamp(direction.zoom, 1.01, 1.14));
 
       for (const actor of panel.cast) {
         if (!sceneActorMap.has(actor.id)) {
@@ -1034,6 +1636,33 @@ export function buildPerformanceTimeline(params: {
           scenePropMap.set(prop.id, prop);
         }
       }
+
+      const cameraShot = direction.cameraShot ?? 'wide';
+      const bounds = zoomBoundsForShot(cameraShot);
+      const cameraZoom = clamp(direction.zoom, bounds.min, bounds.max);
+      const focusId =
+        direction.cameraFocusActorId && panel.cast.some((a) => a.id === direction.cameraFocusActorId)
+          ? direction.cameraFocusActorId
+          : panel.speakerId ?? null;
+      const focusActor = focusId ? panel.cast.find((a) => a.id === focusId) : undefined;
+      const derivedPan = derivePanForFocusActor(cameraShot, focusActor);
+      const cameraPanX =
+        direction.cameraPanX !== undefined && Number.isFinite(direction.cameraPanX)
+          ? clamp(direction.cameraPanX, -24, 24)
+          : derivedPan.panX;
+      const cameraPanY =
+        direction.cameraPanY !== undefined && Number.isFinite(direction.cameraPanY)
+          ? clamp(direction.cameraPanY, -12, 12)
+          : derivedPan.panY;
+
+      const reactions: ActorReaction[] = (direction.reactions ?? [])
+        .filter((r) => r.actorId !== panel.speakerId && panel.cast.some((a) => a.id === r.actorId))
+        .map((r) => ({
+          actorId: r.actorId,
+          emotion: r.emotion,
+          motion: r.motion,
+          acting: emotionToTheaterActing(r.emotion, r.motion),
+        }));
 
       const acting = emotionToTheaterActing(direction.emotion, direction.motion);
       const hasBubble = Boolean(panel.speakerId && (panel.kind === 'dialogue' || panel.kind === 'thought'));
@@ -1055,7 +1684,16 @@ export function buildPerformanceTimeline(params: {
           : panel.caption,
         emotion: direction.emotion,
         motion: direction.motion,
-        zoom: Number(direction.zoom.toFixed(3)),
+        zoom: Number(cameraZoom.toFixed(3)),
+        cameraShot,
+        cameraFocusActorId: focusId,
+        cameraPanX: Number(cameraPanX.toFixed(2)),
+        cameraPanY: Number(cameraPanY.toFixed(2)),
+        cameraZoom: Number(cameraZoom.toFixed(3)),
+        cameraShake: direction.cameraShake ?? 'none',
+        lighting: direction.lighting ?? sceneDir?.lighting ?? 'warm_sunlight',
+        sfx: direction.sfx ?? 'none',
+        reactions,
         acting,
       });
     }
@@ -1097,6 +1735,17 @@ export function buildPerformanceTimeline(params: {
       bob: true,
     }));
 
+    // Respect student's locked scene background; allow AI to choose from scenicCatalog only when unlocked.
+    const chosenBg =
+      !firstPanel.backgroundLocked && sceneDir?.background && SCENIC_URL_SET.has(sceneDir.background)
+        ? sceneDir.background
+        : firstPanel.background;
+    const sceneLighting = sceneDir?.lighting ?? sceneCues[0]?.lighting ?? 'warm_sunlight';
+    const sceneFx =
+      sceneLighting === 'night_blue' || sceneLighting === 'magical_glow'
+        ? ['fireflies']
+        : ['sun_motes'];
+
     scenes.push({
       id: group.sceneId,
       sceneNumber: firstPanel.sceneNumber,
@@ -1105,11 +1754,12 @@ export function buildPerformanceTimeline(params: {
       mode: firstPanel.mode,
       start: Number(sceneStart.toFixed(3)),
       end: Number(cursorTime.toFixed(3)),
-      bg: firstPanel.background,
+      bg: chosenBg,
       shotType: !firstPanel.cast[0]?.isDramaLayout && actors.length === 2 ? 'two_shot_stage' : 'establishing_wide',
-      lighting: isDramatic ? 'twilight_blue' : 'daylight_crisp',
-      transition: 'crossfade',
-      fx: isDramatic ? ['fireflies'] : ['sun_motes'],
+      lighting: sceneLighting,
+      transition: sceneDir?.transition ?? (groupIdx === 0 ? 'fade' : 'iris'),
+      audioMood: sceneDir?.audioMood ?? params.directorPlan?.audioMood ?? fallbackPlan.audioMood,
+      fx: sceneFx,
       kenBurns: {
         z0: 1.01,
         z1: Number(clamp(maxZoom, 1.02, 1.12).toFixed(3)),
@@ -1126,7 +1776,7 @@ export function buildPerformanceTimeline(params: {
   }
 
   const totalDuration = Number((cursorTime + creditsDuration).toFixed(3));
-  const titleBg = panels[0]?.background || FALLBACK_BACKGROUND;
+  const titleBg = scenes[0]?.bg || panels[0]?.background || FALLBACK_BACKGROUND;
 
   return {
     version: PERFORMANCE_SCHEMA_VERSION,
@@ -1137,6 +1787,7 @@ export function buildPerformanceTimeline(params: {
     titleKicker: 'ANIMATED STORY THEATER',
     mode: panels[0]?.mode ?? 'story',
     styleId: 'watercolor_storybook',
+    audioMood: params.directorPlan?.audioMood ?? scenes[0]?.audioMood ?? 'gentle',
     subtitleMode: 'auto_smart',
     titleBg,
     titleAct: { start: 0, end: titleDuration },
@@ -1172,7 +1823,7 @@ export function resolveCueCaptionDisplay(
 
 /**
  * Validates and normalizes a persisted or API-returned PerformanceTimeline.
- * Returns null if the object is malformed.
+ * Backward-compatible with both v1 and v2 persisted timelines.
  */
 export function validatePerformanceTimeline(raw: unknown): PerformanceTimeline | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
@@ -1187,7 +1838,11 @@ export function validatePerformanceTimeline(raw: unknown): PerformanceTimeline |
   const totalDuration = finiteNumber(obj.totalDuration, 0);
   if (totalDuration <= 0) return null;
 
+  const rootAudioMood = normalizeAudioMood(obj.audioMood, 'gentle');
+
   const scenes: PerformanceScene[] = [];
+  const sceneActorsIndex = new Map<string, Map<string, PerformanceActor>>();
+
   for (const rawScene of obj.scenes) {
     if (!rawScene || typeof rawScene !== 'object' || Array.isArray(rawScene)) return null;
     const sc = rawScene as Record<string, unknown>;
@@ -1198,6 +1853,7 @@ export function validatePerformanceTimeline(raw: unknown): PerformanceTimeline |
 
     const rawActors = Array.isArray(sc.actors) ? sc.actors : [];
     const actors: PerformanceActor[] = [];
+    const actorMap = new Map<string, PerformanceActor>();
     for (const rawActor of rawActors.slice(0, MAX_DRAMA_ACTORS)) {
       if (!rawActor || typeof rawActor !== 'object' || Array.isArray(rawActor)) continue;
       const a = rawActor as Record<string, unknown>;
@@ -1205,7 +1861,7 @@ export function validatePerformanceTimeline(raw: unknown): PerformanceTimeline |
       const motion = PERFORMANCE_MOTIONS.includes(a.motion as PerformanceMotion)
         ? (a.motion as PerformanceMotion)
         : 'none';
-      actors.push({
+      const normalizedActor: PerformanceActor = {
         id: a.id,
         name: typeof a.name === 'string' ? a.name : '',
         cutout: sanitizeImageSource(a.cutout) ?? '',
@@ -1219,8 +1875,11 @@ export function validatePerformanceTimeline(raw: unknown): PerformanceTimeline |
         emotion: (typeof a.emotion === 'string' ? a.emotion : 'idle_calm') as TheaterEmotionPose,
         emote: (typeof a.emote === 'string' ? a.emote : 'none') as TheaterEmote,
         motion,
-      });
+      };
+      actors.push(normalizedActor);
+      actorMap.set(normalizedActor.id, normalizedActor);
     }
+    sceneActorsIndex.set(sc.id, actorMap);
 
     const kb = asRecord(sc.kenBurns);
     const rawProps = Array.isArray(sc.props) ? sc.props : [];
@@ -1239,6 +1898,7 @@ export function validatePerformanceTimeline(raw: unknown): PerformanceTimeline |
         bob: p.bob !== false,
       }));
 
+    const lighting = normalizeLightingMood(sc.lighting, 'warm_sunlight');
     scenes.push({
       id: sc.id,
       sceneNumber: Math.max(1, Math.floor(finiteNumber(sc.sceneNumber, scenes.length + 1))),
@@ -1249,8 +1909,9 @@ export function validatePerformanceTimeline(raw: unknown): PerformanceTimeline |
       end,
       bg: sanitizeImageSource(sc.bg) || FALLBACK_BACKGROUND,
       shotType: sc.shotType === 'two_shot_stage' ? 'two_shot_stage' : 'establishing_wide',
-      lighting: sc.lighting === 'twilight_blue' ? 'twilight_blue' : 'daylight_crisp',
-      transition: 'crossfade',
+      lighting,
+      transition: normalizeSceneTransition(sc.transition, 'fade'),
+      audioMood: normalizeAudioMood(sc.audioMood, rootAudioMood),
       fx: Array.isArray(sc.fx) ? sc.fx.filter((f): f is string => typeof f === 'string') : ['sun_motes'],
       kenBurns: {
         z0: clamp(finiteNumber(kb.z0, 1.01), 1.0, 1.15),
@@ -1265,6 +1926,7 @@ export function validatePerformanceTimeline(raw: unknown): PerformanceTimeline |
     });
   }
 
+  const sceneById = new Map(scenes.map((s) => [s.id, s]));
   const cues: PerformanceCue[] = [];
   for (const rawCue of obj.cues) {
     if (!rawCue || typeof rawCue !== 'object' || Array.isArray(rawCue)) return null;
@@ -1279,11 +1941,45 @@ export function validatePerformanceTimeline(raw: unknown): PerformanceTimeline |
     const motion = PERFORMANCE_MOTIONS.includes(c.motion as PerformanceMotion)
       ? (c.motion as PerformanceMotion)
       : 'none';
-    const zoom = clamp(finiteNumber(c.zoom, 1.05), 1.02, 1.12);
+    const cameraShot = normalizeCameraShot(c.cameraShot, 'wide');
+    const bounds = zoomBoundsForShot(cameraShot);
+    const zoom = clamp(finiteNumber(c.cameraZoom ?? c.zoom, bounds.defaultZoom), 1.01, 1.38);
     const speakerId = typeof c.speakerId === 'string' && c.speakerId ? c.speakerId : null;
     const caption = typeof c.caption === 'string' ? c.caption : '';
     const kind = c.kind === 'dialogue' || c.kind === 'thought' ? c.kind : 'narration';
 
+    const actorMap = sceneActorsIndex.get(c.sceneId);
+    const rawFocus = typeof c.cameraFocusActorId === 'string' && c.cameraFocusActorId ? c.cameraFocusActorId : speakerId;
+    const cameraFocusActorId = rawFocus && (!actorMap || actorMap.has(rawFocus)) ? rawFocus : null;
+    const focusActor = cameraFocusActorId ? actorMap?.get(cameraFocusActorId) : undefined;
+    const derivedPan = derivePanForFocusActor(cameraShot, focusActor);
+
+    const reactions: ActorReaction[] = [];
+    if (Array.isArray(c.reactions)) {
+      const seen = new Set<string>();
+      for (const rawReaction of c.reactions.slice(0, MAX_DRAMA_ACTORS)) {
+        if (!rawReaction || typeof rawReaction !== 'object') continue;
+        const r = rawReaction as Record<string, unknown>;
+        const actorId = typeof r.actorId === 'string' ? r.actorId.trim() : '';
+        if (!actorId || seen.has(actorId) || actorId === speakerId) continue;
+        if (actorMap && !actorMap.has(actorId)) continue;
+        seen.add(actorId);
+        const rEmotion = PERFORMANCE_EMOTIONS.includes(r.emotion as PerformanceEmotion)
+          ? (r.emotion as PerformanceEmotion)
+          : 'neutral';
+        const rMotion = PERFORMANCE_MOTIONS.includes(r.motion as PerformanceMotion)
+          ? (r.motion as PerformanceMotion)
+          : 'none';
+        reactions.push({
+          actorId,
+          emotion: rEmotion,
+          motion: rMotion,
+          acting: emotionToTheaterActing(rEmotion, rMotion),
+        });
+      }
+    }
+
+    const parentScene = sceneById.get(c.sceneId);
     cues.push({
       id: c.id,
       sceneId: c.sceneId,
@@ -1301,6 +1997,15 @@ export function validatePerformanceTimeline(raw: unknown): PerformanceTimeline |
       emotion,
       motion,
       zoom,
+      cameraShot,
+      cameraFocusActorId,
+      cameraPanX: clamp(finiteNumber(c.cameraPanX, derivedPan.panX), -24, 24),
+      cameraPanY: clamp(finiteNumber(c.cameraPanY, derivedPan.panY), -12, 12),
+      cameraZoom: zoom,
+      cameraShake: normalizeCameraShake(c.cameraShake, 'none'),
+      lighting: normalizeLightingMood(c.lighting, parentScene?.lighting ?? 'warm_sunlight'),
+      sfx: normalizeCueSfx(c.sfx, 'none'),
+      reactions,
       acting: emotionToTheaterActing(emotion, motion),
     });
   }
@@ -1325,7 +2030,7 @@ export function validatePerformanceTimeline(raw: unknown): PerformanceTimeline |
     titleKicker: typeof obj.titleKicker === 'string' ? obj.titleKicker : 'ANIMATED STORY THEATER',
     mode: obj.mode === 'drama' ? 'drama' : 'story',
     styleId: typeof obj.styleId === 'string' ? obj.styleId : 'watercolor_storybook',
-    // Enforce auto_smart so bubbles and subtitles never duplicate
+    audioMood: rootAudioMood,
     subtitleMode: obj.subtitleMode === 'narration_only' ? 'narration_only' : 'auto_smart',
     titleBg: sanitizeImageSource(obj.titleBg) || scenes[0]?.bg || FALLBACK_BACKGROUND,
     titleAct: {

@@ -2,6 +2,8 @@ import { DRAMA_ACTOR_WIDTH } from './drama';
 import {
   FALLBACK_BACKGROUND,
   resolveCueCaptionDisplay,
+  type ActorReaction,
+  type LightingMood,
   type PerformanceActor,
   type PerformanceCue,
   type PerformanceProp,
@@ -24,6 +26,14 @@ const easeOutBack = (t: number) => {
   const x = clamp(t, 0, 1) - 1;
   const c = 1.70158;
   return 1 + (c + 1) * x * x * x + c * x * x;
+};
+
+export type CameraTransform = {
+  zoom: number;
+  panX: number; // px in canvas space
+  panY: number; // px in canvas space
+  shakeX: number; // px
+  shakeY: number; // px
 };
 
 /**
@@ -125,11 +135,102 @@ function findSceneAt(timeline: PerformanceTimeline, t: number): { scene: Perform
   return { scene: scenes[scenes.length - 1], index: Math.max(0, scenes.length - 1) };
 }
 
-function findActiveCueAt(timeline: PerformanceTimeline, t: number): PerformanceCue | null {
-  for (const cue of timeline.cues) {
-    if (t >= cue.start && t <= cue.end) return cue;
+function findActiveCueAt(timeline: PerformanceTimeline, t: number): { cue: PerformanceCue | null; index: number } {
+  for (let i = 0; i < timeline.cues.length; i++) {
+    const cue = timeline.cues[i];
+    if (t >= cue.start && t <= cue.end) return { cue, index: i };
   }
-  return null;
+  return { cue: null, index: -1 };
+}
+
+function cueTargetCamera(
+  scene: PerformanceScene,
+  cue: PerformanceCue | null,
+  w: number,
+  h: number,
+): { zoom: number; panX: number; panY: number } {
+  if (!cue) {
+    return { zoom: scene.kenBurns.z0, panX: 0, panY: 0 };
+  }
+  const zoom = clamp(cue.cameraZoom || cue.zoom || 1.05, 1.0, 1.38);
+  const rawPanX = (cue.cameraPanX / 100) * w;
+  const rawPanY = (cue.cameraPanY / 100) * h;
+  // Clamp pan strictly within zoom slack so the scene background NEVER reveals empty edges!
+  const maxPanX = Math.max(0, ((zoom - 1) * w) / 2 - 4);
+  const maxPanY = Math.max(0, ((zoom - 1) * h) / 2 - 4);
+  return {
+    zoom,
+    panX: clamp(rawPanX, -maxPanX, maxPanX),
+    panY: clamp(rawPanY, -maxPanY, maxPanY),
+  };
+}
+
+/**
+ * Pure deterministic camera transform for smooth pan, close-up framing,
+ * subtle Ken Burns drift, and damped impact/subtle camera shake.
+ */
+export function computeCameraTransform(
+  timeline: PerformanceTimeline,
+  scene: PerformanceScene,
+  activeCue: PerformanceCue | null,
+  activeCueIndex: number,
+  t: number,
+  w: number,
+  h: number,
+): CameraTransform {
+  const localT = Math.max(0, t - scene.start);
+  const sceneDur = Math.max(0.1, scene.end - scene.start);
+  const sceneProgress = clamp(localT / sceneDur, 0, 1);
+
+  const curTarget = cueTargetCamera(scene, activeCue, w, h);
+  const prevCue =
+    activeCueIndex > 0 && timeline.cues[activeCueIndex - 1]?.sceneId === scene.id
+      ? timeline.cues[activeCueIndex - 1]
+      : null;
+  const prevTarget = prevCue
+    ? cueTargetCamera(scene, prevCue, w, h)
+    : { zoom: scene.kenBurns.z0, panX: 0, panY: 0 };
+
+  const cueElapsed = activeCue ? Math.max(0, t - activeCue.start) : localT;
+  const easeP = smooth(clamp(cueElapsed / 0.58, 0, 1));
+
+  // Gentle continuous Ken Burns breath on top of smooth cue camera easing
+  const kbZoomDrift = lerp(0, 0.025, sceneProgress);
+  const kbPanDriftX = lerp(scene.kenBurns.x0, scene.kenBurns.x1, sceneProgress) * 0.4;
+
+  const zoom = clamp(lerp(prevTarget.zoom, curTarget.zoom, easeP) + kbZoomDrift, 1.0, 1.42);
+  const maxPanX = Math.max(0, ((zoom - 1) * w) / 2 - 2);
+  const maxPanY = Math.max(0, ((zoom - 1) * h) / 2 - 2);
+
+  const panX = clamp(lerp(prevTarget.panX, curTarget.panX, easeP) + kbPanDriftX, -maxPanX, maxPanX);
+  const panY = clamp(lerp(prevTarget.panY, curTarget.panY, easeP), -maxPanY, maxPanY);
+
+  let shakeX = 0;
+  let shakeY = 0;
+  const shakeMode = activeCue?.cameraShake ?? 'none';
+  if (shakeMode === 'impact' && cueElapsed < 0.55) {
+    const env = Math.exp(-cueElapsed * 6.2) * smooth(clamp(cueElapsed / 0.04, 0, 1));
+    shakeX = Math.sin(cueElapsed * 44) * 7.5 * env;
+    shakeY = Math.cos(cueElapsed * 37) * 4.5 * env;
+  } else if (shakeMode === 'subtle') {
+    shakeX = Math.sin(t * 21) * 1.8;
+    shakeY = Math.cos(t * 17) * 1.1;
+  }
+
+  return { zoom, panX, panY, shakeX, shakeY };
+}
+
+function projectWorldToScreen(
+  wx: number,
+  wy: number,
+  cam: CameraTransform,
+  w: number,
+  h: number,
+): { sx: number; sy: number } {
+  return {
+    sx: (wx - w / 2) * cam.zoom + w / 2 + cam.panX + cam.shakeX,
+    sy: (wy - h / 2) * cam.zoom + h / 2 + cam.panY + cam.shakeY,
+  };
 }
 
 function speakingWeight(actorId: string, scene: PerformanceScene, timeline: PerformanceTimeline, t: number): number {
@@ -179,46 +280,68 @@ function drawLightingAndFx(
   ctx: CanvasRenderingContext2D,
   w: number,
   h: number,
-  lighting: PerformanceScene['lighting'],
-  fx: string[],
+  lighting: LightingMood,
   t: number,
+  spotlightPoint?: { sx: number; sy: number },
 ) {
   ctx.save();
-  if (lighting === 'twilight_blue') {
+
+  if (lighting === 'night_blue') {
     const wash = ctx.createLinearGradient(0, 0, 0, h);
-    wash.addColorStop(0, 'rgba(20, 32, 68, 0.34)');
-    wash.addColorStop(1, 'rgba(14, 20, 44, 0.22)');
+    wash.addColorStop(0, 'rgba(18, 30, 74, 0.40)');
+    wash.addColorStop(1, 'rgba(10, 18, 46, 0.26)');
     ctx.fillStyle = wash;
     ctx.fillRect(0, 0, w, h);
-  } else {
-    const sun = ctx.createRadialGradient(w * 0.22, h * 0.12, 20, w * 0.22, h * 0.12, w * 0.65);
-    sun.addColorStop(0, 'rgba(255, 246, 204, 0.16)');
-    sun.addColorStop(1, 'rgba(255, 246, 204, 0)');
+  } else if (lighting === 'warm_sunlight') {
+    const sun = ctx.createRadialGradient(w * 0.22, h * 0.1, 20, w * 0.22, h * 0.1, w * 0.72);
+    sun.addColorStop(0, 'rgba(255, 240, 185, 0.24)');
+    sun.addColorStop(0.5, 'rgba(255, 224, 150, 0.08)');
+    sun.addColorStop(1, 'rgba(255, 240, 185, 0)');
     ctx.fillStyle = sun;
+    ctx.fillRect(0, 0, w, h);
+  } else if (lighting === 'tense_spotlight') {
+    const fx = spotlightPoint ? clamp(spotlightPoint.sx, w * 0.15, w * 0.85) : w * 0.5;
+    const fy = spotlightPoint ? clamp(spotlightPoint.sy, h * 0.2, h * 0.78) : h * 0.55;
+    const spot = ctx.createRadialGradient(fx, fy, w * 0.12, fx, fy, w * 0.62);
+    spot.addColorStop(0, 'rgba(255, 246, 212, 0.06)');
+    spot.addColorStop(0.5, 'rgba(18, 22, 42, 0.24)');
+    spot.addColorStop(1, 'rgba(10, 12, 26, 0.58)');
+    ctx.fillStyle = spot;
+    ctx.fillRect(0, 0, w, h);
+  } else if (lighting === 'magical_glow') {
+    const aurora = ctx.createRadialGradient(w * 0.5, h * 0.34, 30, w * 0.5, h * 0.34, w * 0.68);
+    aurora.addColorStop(0, 'rgba(254, 240, 138, 0.20)');
+    aurora.addColorStop(0.45, 'rgba(167, 139, 250, 0.16)');
+    aurora.addColorStop(1, 'rgba(49, 46, 129, 0.18)');
+    ctx.fillStyle = aurora;
     ctx.fillRect(0, 0, w, h);
   }
 
-  // Deterministic floating motes / fireflies
-  const isFireflies = fx.includes('fireflies');
-  const count = isFireflies ? 18 : 14;
+  // Deterministic atmospheric particles
+  const isFireflies = lighting === 'night_blue' || lighting === 'magical_glow';
+  const count = lighting === 'magical_glow' ? 24 : isFireflies ? 18 : 14;
   for (let i = 0; i < count; i++) {
     const seed = i * 1.6180339;
-    const x = ((Math.sin(seed * 7.1 + t * (isFireflies ? 0.35 : 0.18)) * 0.48 + 0.5) * w);
-    const y = ((Math.cos(seed * 5.3 + t * (isFireflies ? 0.28 : 0.14)) * 0.42 + 0.45) * h);
-    const pulse = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * 2.4 + seed * 4));
-    const r = (isFireflies ? 3.5 : 4.5) * (0.7 + (i % 3) * 0.25);
+    const x = (Math.sin(seed * 7.1 + t * (isFireflies ? 0.38 : 0.18)) * 0.48 + 0.5) * w;
+    const y = (Math.cos(seed * 5.3 + t * (isFireflies ? 0.3 : 0.14)) * 0.42 + 0.45) * h;
+    const pulse = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * 2.5 + seed * 4));
+    const r = (isFireflies ? 3.8 : 4.2) * (0.7 + (i % 3) * 0.25);
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fillStyle = isFireflies
-      ? `rgba(253, 224, 71, ${(0.55 * pulse).toFixed(3)})`
-      : `rgba(255, 250, 224, ${(0.32 * pulse).toFixed(3)})`;
+    if (lighting === 'magical_glow' && i % 2 === 1) {
+      ctx.fillStyle = `rgba(196, 181, 253, ${(0.58 * pulse).toFixed(3)})`;
+    } else if (isFireflies) {
+      ctx.fillStyle = `rgba(253, 224, 71, ${(0.6 * pulse).toFixed(3)})`;
+    } else {
+      ctx.fillStyle = `rgba(255, 250, 224, ${(0.3 * pulse).toFixed(3)})`;
+    }
     ctx.fill();
   }
 
-  // Storybook vignette
-  const vig = ctx.createRadialGradient(w / 2, h / 2, w * 0.28, w / 2, h / 2, w * 0.68);
+  // Subtle edge vignette
+  const vig = ctx.createRadialGradient(w / 2, h / 2, w * 0.3, w / 2, h / 2, w * 0.7);
   vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
-  vig.addColorStop(1, 'rgba(18, 28, 22, 0.34)');
+  vig.addColorStop(1, lighting === 'tense_spotlight' ? 'rgba(10, 14, 24, 0.44)' : 'rgba(18, 28, 22, 0.28)');
   ctx.fillStyle = vig;
   ctx.fillRect(0, 0, w, h);
   ctx.restore();
@@ -284,10 +407,11 @@ function drawEmoteGlyph(
   cx: number,
   cy: number,
   t: number,
+  glyphScale = 1,
 ) {
   if (emote === 'none') return;
   const bob = Math.sin(t * 3.2) * 3.5;
-  const scale = 1 + Math.sin(t * 2.8) * 0.05;
+  const scale = (1 + Math.sin(t * 2.8) * 0.05) * glyphScale;
   ctx.save();
   ctx.translate(cx, cy + bob);
   ctx.scale(scale, scale);
@@ -363,6 +487,7 @@ function computeActorKinematics(
   idx: number,
   overrideEmotion?: TheaterEmotionPose,
   overrideMotion?: PerformanceActor['motion'],
+  isListenerReaction = false,
 ) {
   const emotion = overrideEmotion ?? actor.emotion ?? 'idle_calm';
   const motion = overrideMotion ?? actor.motion ?? 'none';
@@ -375,9 +500,11 @@ function computeActorKinematics(
     xFrom = baseXPct < 50 ? -8 : 108;
     xTo = baseXPct;
   } else if (motion === 'step_closer') {
-    xTo = baseXPct < 50 ? Math.min(46, baseXPct + 7) : Math.max(54, baseXPct - 7);
+    const delta = isListenerReaction ? 3.5 : 6.5;
+    xTo = baseXPct < 50 ? Math.min(46, baseXPct + delta) : Math.max(54, baseXPct - delta);
   } else if (motion === 'step_back') {
-    xTo = baseXPct < 50 ? Math.max(8, baseXPct - 6) : Math.min(92, baseXPct + 6);
+    const delta = isListenerReaction ? 3.5 : 5.5;
+    xTo = baseXPct < 50 ? Math.max(8, baseXPct - delta) : Math.min(92, baseXPct + delta);
   }
 
   let curXPct = baseXPct;
@@ -385,8 +512,9 @@ function computeActorKinematics(
   let walkDir = 0;
   let walkEnv = 0;
   if (Math.abs(xTo - xFrom) > 0.4) {
-    const walkDur = motion === 'enter_walk' ? 1.35 : 1.1;
-    const wp = smooth(clamp(localT / walkDur, 0, 1));
+    const walkDur = motion === 'enter_walk' ? 1.35 : 1.05;
+    const motionTime = motion === 'enter_walk' ? localT : cueElapsed;
+    const wp = smooth(clamp(motionTime / walkDur, 0, 1));
     curXPct = lerp(xFrom, xTo, wp);
     if (wp > 0.01 && wp < 0.99) {
       walkActive = true;
@@ -410,33 +538,34 @@ function computeActorKinematics(
     rotDeg = lerp(rotDeg, walkDir * 2.1 + Math.sin(localT * 4.0) * 1.0, walkEnv);
   }
 
+  const reactionScale = isListenerReaction ? 0.78 : 1.0;
   switch (emotion) {
     case 'excited_hop': {
       const hop = 0.5 - 0.5 * Math.cos(localT * 4.2 + idx);
-      dy -= hop * 9.5;
-      rotDeg += Math.sin(localT * 2.2 + idx) * 2.0;
-      scaleY *= 1 + hop * 0.025;
+      dy -= hop * 9.5 * reactionScale;
+      rotDeg += Math.sin(localT * 2.2 + idx) * 2.0 * reactionScale;
+      scaleY *= 1 + hop * 0.025 * reactionScale;
       break;
     }
     case 'curious_lean':
-      rotDeg += (curXPct < 50 ? 4.5 : -4.5) + Math.sin(localT * 2.4) * 1.0;
-      dx += Math.sin(localT * 14 + idx) * 1.2;
+      rotDeg += ((curXPct < 50 ? 4.5 : -4.5) + Math.sin(localT * 2.4) * 1.0) * reactionScale;
+      dx += Math.sin(localT * 14 + idx) * 1.2 * reactionScale;
       break;
     case 'sad_droop':
-      dy += 8;
-      rotDeg += curXPct < 50 ? -2.4 : 2.4;
-      scaleY *= 0.96;
+      dy += 8 * reactionScale;
+      rotDeg += (curXPct < 50 ? -2.4 : 2.4) * reactionScale;
+      scaleY *= 1 - 0.04 * reactionScale;
       break;
     case 'surprised_jolt': {
       const jolt = Math.exp(-Math.max(0, cueElapsed) * 3.0) * smooth(clamp(cueElapsed / 0.12, 0, 1));
-      dy -= 14 * jolt;
-      scaleY *= 1 + 0.055 * jolt;
-      scaleX *= 1 - 0.02 * jolt;
+      dy -= 14 * jolt * reactionScale;
+      scaleY *= 1 + 0.055 * jolt * reactionScale;
+      scaleX *= 1 - 0.02 * jolt * reactionScale;
       break;
     }
     case 'tremble':
-      dx += Math.sin(localT * 13 + idx * 3.1) * 2.2;
-      rotDeg += Math.cos(localT * 11) * 0.9;
+      dx += Math.sin(localT * 13 + idx * 3.1) * 2.2 * reactionScale;
+      rotDeg += Math.cos(localT * 11) * 0.9 * reactionScale;
       break;
     default:
       break;
@@ -538,8 +667,13 @@ function drawActors(
 ): Map<string, ActorRenderBox> {
   const actorBoxes = new Map<string, ActorRenderBox>();
   const actors = scene.actors;
+  const reactionsByActor = new Map<string, ActorReaction>();
+  if (activeCue?.reactions) {
+    for (const r of activeCue.reactions) {
+      reactionsByActor.set(r.actorId, r);
+    }
+  }
 
-  // Sort so active speaker renders cleanly on top without altering canonical slot coordinates
   const ordered = actors
     .map((actor, idx) => ({
       actor,
@@ -550,10 +684,20 @@ function drawActors(
 
   for (const { actor, idx, speakW } of ordered) {
     const isSpeaker = Boolean(activeCue && activeCue.speakerId === actor.id);
+    const reaction = !isSpeaker ? reactionsByActor.get(actor.id) : undefined;
     const cueElapsed = activeCue ? Math.max(0, t - activeCue.start) : 0;
-    const overrideEmotion = isSpeaker && activeCue ? activeCue.acting.emotion : undefined;
-    const overrideMotion = isSpeaker && activeCue ? activeCue.acting.motion : undefined;
-    const overrideEmote = isSpeaker && activeCue ? activeCue.acting.emote : 'none';
+
+    const overrideEmotion: TheaterEmotionPose | undefined = isSpeaker
+      ? activeCue?.acting.emotion
+      : reaction?.acting.emotion;
+    const overrideMotion: PerformanceActor['motion'] | undefined = isSpeaker
+      ? activeCue?.acting.motion
+      : reaction
+        ? reaction.acting.motion
+        : 'none';
+    const overrideEmote: TheaterEmote = isSpeaker
+      ? activeCue?.acting.emote ?? 'none'
+      : reaction?.acting.emote ?? 'none';
 
     const kin = computeActorKinematics(
       actor,
@@ -563,6 +707,7 @@ function drawActors(
       idx,
       overrideEmotion,
       overrideMotion,
+      Boolean(reaction),
     );
 
     const img = actor.cutout ? assets.get(actor.cutout) : undefined;
@@ -574,7 +719,6 @@ function drawActors(
     let drawW: number;
     let drawH: number;
     if (actor.isDramaLayout) {
-      // Exact Drama stage proportion: width = 26% * actor.scale, anchored bottom-center at (x%, y%)
       drawW = w * (DRAMA_ACTOR_WIDTH / 100) * actor.scale;
       drawH = img && img.naturalWidth ? drawW / aspect : h * 0.38 * actor.scale;
     } else {
@@ -591,7 +735,7 @@ function drawActors(
     ctx.save();
     ctx.globalAlpha = clamp(alpha, 0, 1);
 
-    // Subtle ground contact shadow
+    // Ground contact shadow
     ctx.save();
     ctx.fillStyle = 'rgba(18, 28, 22, 0.28)';
     ctx.beginPath();
@@ -599,7 +743,7 @@ function drawActors(
     ctx.fill();
     ctx.restore();
 
-    // Soft speaking spotlight aura for speakerId focus
+    // Speaking spotlight aura
     if (speakW > 0.05) {
       ctx.save();
       const auraR = Math.max(drawW, drawH) * 0.65;
@@ -622,7 +766,6 @@ function drawActors(
     if (img && img.naturalWidth && img.naturalHeight) {
       ctx.drawImage(img, -drawW / 2, -drawH, drawW, drawH);
     } else {
-      // Illustrated fallback badge when image unavailable
       const badgeR = Math.min(drawW, drawH) * 0.36;
       ctx.fillStyle = '#fff1d4';
       ctx.strokeStyle = '#c89e69';
@@ -662,11 +805,17 @@ function drawActors(
       ctx.fillText(actor.name, px + pw / 2, py + ph / 2 + 0.5, pw - 12);
     }
 
-    // Visual emotion glyph beside speaking character's head
-    if (overrideEmote !== 'none' && speakW > 0.15) {
+    // Emote glyph for active speaker OR visibly reacting listener!
+    const reactionFade = reaction && activeCue
+      ? smooth(clamp(cueElapsed / 0.24, 0, 1)) * smooth(clamp((activeCue.end - t) / 0.22, 0, 1))
+      : 0;
+    if (overrideEmote !== 'none' && ((isSpeaker && speakW > 0.15) || reactionFade > 0.15)) {
       const emoteX = cx + (kin.flipped ? -drawW * 0.36 : drawW * 0.36);
       const emoteY = Math.max(48, topY + drawH * 0.14);
-      drawEmoteGlyph(ctx, overrideEmote, clamp(emoteX, 40, w - 40), emoteY, t);
+      ctx.save();
+      if (reaction) ctx.globalAlpha = clamp(alpha * reactionFade * 0.9, 0, 1);
+      drawEmoteGlyph(ctx, overrideEmote, clamp(emoteX, 40, w - 40), emoteY, t, reaction ? 0.82 : 1.0);
+      ctx.restore();
     }
 
     ctx.restore();
@@ -678,7 +827,7 @@ function drawActors(
 function drawSpeechBubble(
   ctx: CanvasRenderingContext2D,
   cue: PerformanceCue,
-  actorBoxes: Map<string, ActorRenderBox>,
+  screenActorBoxes: Map<string, ActorRenderBox>,
   w: number,
   h: number,
   t: number,
@@ -710,13 +859,13 @@ function drawSpeechBubble(
   const bw = Math.min(maxTextW + padX * 2, textW + padX * 2);
   const bh = padY * 2 + headerH + lines.length * lineH;
 
-  const box = cue.speakerId ? actorBoxes.get(cue.speakerId) : undefined;
-  const anchorX = box ? box.cx : w / 2;
+  const box = cue.speakerId ? screenActorBoxes.get(cue.speakerId) : undefined;
+  const anchorX = box ? clamp(box.cx, 60, w - 60) : w / 2;
   let left = clamp(anchorX - bw / 2, 36, w - bw - 36);
   const desiredTop = box ? box.topY - bh - 30 : 88;
   const top = clamp(desiredTop, 54, h - bh - 86);
-  // Nudge horizontally if overlapping an adjacent non-speaking actor's head
-  for (const [otherId, otherBox] of actorBoxes) {
+
+  for (const [otherId, otherBox] of screenActorBoxes) {
     if (otherId === cue.speakerId) continue;
     const overlapY = top < otherBox.topY + 90 && top + bh > otherBox.topY - 8;
     const otherLeft = otherBox.cx - otherBox.w * 0.38;
@@ -736,7 +885,6 @@ function drawSpeechBubble(
   ctx.scale(scale, scale);
   ctx.translate(-(left + bw / 2), -(top + bh / 2));
 
-  // Shadow
   ctx.save();
   ctx.shadowColor = 'rgba(20, 32, 24, 0.24)';
   ctx.shadowBlur = 16;
@@ -1004,6 +1152,36 @@ function drawCreditsCard(
   ctx.restore();
 }
 
+function renderWorldLayer(params: {
+  ctx: CanvasRenderingContext2D;
+  timeline: PerformanceTimeline;
+  scene: PerformanceScene;
+  activeCue: PerformanceCue | null;
+  assets: ReadonlyMap<string, HTMLImageElement>;
+  fallbackImg: HTMLImageElement | undefined;
+  cam: CameraTransform;
+  w: number;
+  h: number;
+  localT: number;
+  t: number;
+  contentAlpha: number;
+}): Map<string, ActorRenderBox> {
+  const { ctx, timeline, scene, activeCue, assets, fallbackImg, cam, w, h, localT, t, contentAlpha } = params;
+  const bgImg = assets.get(scene.bg) ?? fallbackImg;
+
+  ctx.save();
+  ctx.translate(w / 2 + cam.panX + cam.shakeX, h / 2 + cam.panY + cam.shakeY);
+  ctx.scale(cam.zoom, cam.zoom);
+  ctx.translate(-w / 2, -h / 2);
+
+  drawCoverImage(ctx, bgImg, w, h, 1, 0, 0, 1);
+  drawProps(ctx, scene.props, assets, w, h, localT, contentAlpha);
+  const worldBoxes = drawActors(ctx, scene, timeline, activeCue, assets, w, h, localT, t, contentAlpha);
+  ctx.restore();
+
+  return worldBoxes;
+}
+
 /**
  * Shared deterministic Canvas2D frame renderer used by BOTH live playback and
  * browser MP4/WebM `captureStream()` export so exported video matches playback.
@@ -1038,10 +1216,10 @@ export function drawFrame(
     if (outP > 0.01 && firstScene) {
       const s1Img = assets.get(firstScene.bg) ?? fallbackImg;
       drawCoverImage(ctx, s1Img, w, h, firstScene.kenBurns.z0, firstScene.kenBurns.x0, firstScene.kenBurns.y0, outP);
-      drawLightingAndFx(ctx, w, h, firstScene.lighting, firstScene.fx, t);
       drawActors(ctx, firstScene, timeline, null, assets, w, h, 0, t, outP);
+      drawLightingAndFx(ctx, w, h, firstScene.lighting, t);
     } else {
-      drawLightingAndFx(ctx, w, h, firstScene?.lighting ?? 'daylight_crisp', firstScene?.fx ?? ['sun_motes'], t);
+      drawLightingAndFx(ctx, w, h, firstScene?.lighting ?? 'warm_sunlight', t);
     }
     drawTitleCard(ctx, timeline, w, h, inP * (1 - outP));
     return;
@@ -1054,8 +1232,8 @@ export function drawFrame(
       const lastImg = assets.get(lastScene.bg) ?? fallbackImg;
       const extraDrift = Math.min(0.05, (t - ca.start) * 0.008);
       drawCoverImage(ctx, lastImg, w, h, lastScene.kenBurns.z1 + extraDrift, lastScene.kenBurns.x1, lastScene.kenBurns.y1, 1);
-      drawLightingAndFx(ctx, w, h, lastScene.lighting, lastScene.fx, t);
       drawActors(ctx, lastScene, timeline, null, assets, w, h, Math.max(0, lastScene.end - lastScene.start), t, 1);
+      drawLightingAndFx(ctx, w, h, lastScene.lighting, t);
     } else {
       drawCoverImage(ctx, fallbackImg, w, h, 1.03, 0, 0, 1);
     }
@@ -1063,40 +1241,125 @@ export function drawFrame(
     return;
   }
 
-  // 3. Active Scene
+  // 3. Active Scene with Smooth Camera Rig, Transitions, Lighting, and Reactions
   const { scene, index } = findSceneAt(timeline, t);
   const localT = Math.max(0, t - scene.start);
-  const sceneDur = Math.max(0.1, scene.end - scene.start);
-  const progress = clamp(localT / sceneDur, 0, 1);
+  const { cue: activeCue, index: activeCueIndex } = findActiveCueAt(timeline, t);
+  const cam = computeCameraTransform(timeline, scene, activeCue, activeCueIndex, t, w, h);
 
-  const activeCue = findActiveCueAt(timeline, t);
-  const cueZoomTarget = activeCue ? activeCue.zoom : scene.kenBurns.z1;
-  const zoom = lerp(scene.kenBurns.z0, Math.max(scene.kenBurns.z1, cueZoomTarget), progress);
-  const panX = lerp(scene.kenBurns.x0, scene.kenBurns.x1, progress);
-  const panY = lerp(scene.kenBurns.y0, scene.kenBurns.y1, progress);
+  const trDur = 0.65;
+  const prevScene = index > 0 ? timeline.scenes[index - 1] : null;
+  const inTransition = Boolean(prevScene && scene.transition !== 'cut' && localT < trDur);
+  const trP = inTransition ? smooth(clamp(localT / trDur, 0, 1)) : 1;
 
-  const curBg = assets.get(scene.bg) ?? fallbackImg;
+  let worldBoxes: Map<string, ActorRenderBox>;
 
-  // Smooth crossfade from previous scene during first 0.55s
-  const trDur = 0.55;
-  if (index > 0 && localT < trDur) {
-    const prevScene = timeline.scenes[index - 1];
-    const prevBg = assets.get(prevScene.bg) ?? fallbackImg;
-    const blend = smooth(clamp(localT / trDur, 0, 1));
-    drawCoverImage(ctx, prevBg, w, h, prevScene.kenBurns.z1, prevScene.kenBurns.x1, prevScene.kenBurns.y1, 1);
-    drawCoverImage(ctx, curBg, w, h, zoom, panX, panY, blend);
+  if (inTransition && prevScene) {
+    const prevCam: CameraTransform = {
+      zoom: prevScene.kenBurns.z1,
+      panX: prevScene.kenBurns.x1 * 0.4,
+      panY: 0,
+      shakeX: 0,
+      shakeY: 0,
+    };
+    renderWorldLayer({
+      ctx,
+      timeline,
+      scene: prevScene,
+      activeCue: null,
+      assets,
+      fallbackImg,
+      cam: prevCam,
+      w,
+      h,
+      localT: Math.max(0, prevScene.end - prevScene.start),
+      t,
+      contentAlpha: 1,
+    });
+
+    ctx.save();
+    if (scene.transition === 'iris') {
+      const maxRadius = Math.hypot(w / 2, h / 2) * 1.05;
+      ctx.beginPath();
+      ctx.arc(w / 2, h / 2, Math.max(1, maxRadius * trP), 0, Math.PI * 2);
+      ctx.clip();
+    } else if (scene.transition === 'wipe') {
+      ctx.beginPath();
+      ctx.rect(0, 0, w * trP, h);
+      ctx.clip();
+    } else {
+      // Optical fade
+      ctx.globalAlpha = trP;
+    }
+
+    worldBoxes = renderWorldLayer({
+      ctx,
+      timeline,
+      scene,
+      activeCue,
+      assets,
+      fallbackImg,
+      cam,
+      w,
+      h,
+      localT,
+      t,
+      contentAlpha: scene.transition === 'fade' ? 1 : trP,
+    });
+    ctx.restore();
+
+    // Soft golden edge highlight for wipe/iris
+    if (scene.transition === 'wipe' && trP > 0.02 && trP < 0.98) {
+      const edgeX = w * trP;
+      const glow = ctx.createLinearGradient(edgeX - 24, 0, edgeX + 24, 0);
+      glow.addColorStop(0, 'rgba(255, 248, 220, 0)');
+      glow.addColorStop(0.5, 'rgba(255, 248, 220, 0.35)');
+      glow.addColorStop(1, 'rgba(255, 248, 220, 0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(edgeX - 24, 0, 48, h);
+    }
   } else {
-    drawCoverImage(ctx, curBg, w, h, zoom, panX, panY, 1);
+    worldBoxes = renderWorldLayer({
+      ctx,
+      timeline,
+      scene,
+      activeCue,
+      assets,
+      fallbackImg,
+      cam,
+      w,
+      h,
+      localT,
+      t,
+      contentAlpha: 1,
+    });
   }
 
-  drawLightingAndFx(ctx, w, h, scene.lighting, scene.fx, t);
-  const contentAlpha = index > 0 && localT < 0.35 ? smooth(clamp(localT / 0.35, 0, 1)) : 1;
-  drawProps(ctx, scene.props, assets, w, h, localT, contentAlpha);
-  const actorBoxes = drawActors(ctx, scene, timeline, activeCue, assets, w, h, localT, t, contentAlpha);
+  // Project actor boxes into screen coordinates so bubbles & spotlights stay locked to the zoomed/panned speaker
+  const screenBoxes = new Map<string, ActorRenderBox>();
+  for (const [id, box] of worldBoxes) {
+    const topCenter = projectWorldToScreen(box.cx, box.topY, cam, w, h);
+    const botCenter = projectWorldToScreen(box.cx, box.bottomY, cam, w, h);
+    screenBoxes.set(id, {
+      cx: topCenter.sx,
+      topY: topCenter.sy,
+      bottomY: botCenter.sy,
+      w: box.w * cam.zoom,
+      h: box.h * cam.zoom,
+    });
+  }
+
+  const lightingMood: LightingMood = activeCue?.lighting ?? scene.lighting ?? 'warm_sunlight';
+  const focusId = activeCue?.cameraFocusActorId ?? activeCue?.speakerId ?? null;
+  const focusBox = focusId ? screenBoxes.get(focusId) : undefined;
+  const spotlightPoint = focusBox
+    ? { sx: focusBox.cx, sy: focusBox.topY + focusBox.h * 0.45 }
+    : undefined;
+  drawLightingAndFx(ctx, w, h, lightingMood, t, spotlightPoint);
 
   const { showBubble, showSubtitle } = resolveCueCaptionDisplay(activeCue, timeline.subtitleMode);
   if (activeCue && showBubble) {
-    drawSpeechBubble(ctx, activeCue, actorBoxes, w, h, t);
+    drawSpeechBubble(ctx, activeCue, screenBoxes, w, h, t);
   }
   if (activeCue && showSubtitle) {
     drawSubtitleBar(ctx, activeCue, w, h, t);

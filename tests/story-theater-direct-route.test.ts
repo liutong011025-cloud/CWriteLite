@@ -47,7 +47,7 @@ function loadDirectRoute(options: {
       status: 'published',
       stage: 'finish',
       title: 'Starlight Adventure',
-      sections: ['Alice stepped into the forest. "Let us explore!"', 'Bob smiled warmly.'],
+      sections: ['Bob stood nearby as Alice stepped into the forest. "Let us explore!"', 'Bob smiled warmly.'],
       content: '',
       canvas: { writingType: 'story', nodes: [] },
       characterIds: ['c_alice', 'c_bob'],
@@ -192,8 +192,25 @@ function loadDirectRoute(options: {
   };
 }
 
-test('POST plan claims before billing, persists AI timeline, and repeat POST is idempotent without re-calling LLM', async () => {
-  const ctx = loadDirectRoute({});
+test('POST plan claims before billing, sends rich structured context, persists AI timeline, and repeat POST is idempotent without re-calling LLM', async () => {
+  let capturedPrompt: { messages?: Array<{ role: string; content: string }> } | null = null;
+  const ctx = loadDirectRoute({
+    chatHandler: async (opts) => {
+      capturedPrompt = opts as { messages?: Array<{ role: string; content: string }> };
+      return JSON.stringify({
+        audioMood: 'playful',
+        scenes: [
+          { sceneId: 'scene-0', transition: 'fade', lighting: 'warm_sunlight', audioMood: 'playful', background: '/adventure/scene-rainforest.webp' },
+          { sceneId: 'scene-1', transition: 'iris', lighting: 'magical_glow', audioMood: 'triumphant', background: '/adventure/scene-wetlands.webp' },
+        ],
+        cues: [
+          { emotion: 'happy', motion: 'enter_walk', zoom: 1.04, cameraShot: 'wide', cameraFocusActorId: null, cameraShake: 'none', lighting: 'warm_sunlight', sfx: 'whoosh', reactions: [] },
+          { emotion: 'happy', motion: 'step_closer', zoom: 1.22, cameraShot: 'closeup', cameraFocusActorId: 'c_alice', cameraShake: 'none', lighting: 'warm_sunlight', sfx: 'sparkle', reactions: [{ actorId: 'c_bob', emotion: 'happy', motion: 'none' }] },
+          { emotion: 'happy', motion: 'none', zoom: 1.08, cameraShot: 'medium', cameraFocusActorId: 'c_bob', cameraShake: 'none', lighting: 'magical_glow', sfx: 'cheer', reactions: [] },
+        ],
+      });
+    },
+  });
 
   const first = await ctx.post({ kind: 'plan', storyId: 'story_alice_1' });
   assert.equal(first.status, 200);
@@ -202,10 +219,23 @@ test('POST plan claims before billing, persists AI timeline, and repeat POST is 
   assert.equal(firstBody.version, storyPerformance.PERFORMANCE_SCHEMA_VERSION);
   assert.equal(firstBody.timeline.source, 'ai');
   assert.equal(firstBody.timeline.subtitleMode, 'auto_smart');
+  assert.equal(firstBody.timeline.audioMood, 'playful');
+  assert.equal(firstBody.timeline.scenes[1].transition, 'iris');
+  assert.equal(firstBody.timeline.cues[1].cameraShot, 'closeup');
+  assert.equal(firstBody.timeline.cues[1].sfx, 'sparkle');
+  assert.equal(firstBody.timeline.cues[1].reactions[0].actorId, 'c_bob');
   assert.equal(ctx.chatCalls(), 1);
   assert.equal(ctx.createCalls(), 1);
   assert.equal(ctx.performances()[0].status, 'ready');
   assert.equal(ctx.performances()[0].claimToken, null);
+
+  // Verify richer structured payload was sent to LLM
+  assert.ok(capturedPrompt?.messages?.[1]?.content);
+  const sentPayload = JSON.parse(capturedPrompt.messages[1].content);
+  assert.ok(Array.isArray(sentPayload.scenicCatalog) && sentPayload.scenicCatalog.length >= 7);
+  assert.ok(Array.isArray(sentPayload.scenes) && sentPayload.scenes.length === 2);
+  assert.ok(Array.isArray(sentPayload.characters) && sentPayload.characters.length === 2);
+  assert.ok(Array.isArray(sentPayload.cues) && sentPayload.cues.length === 3);
 
   // Repeat POST hits persisted row with zero extra LLM calls
   const second = await ctx.post({ kind: 'plan', storyId: 'story_alice_1' });

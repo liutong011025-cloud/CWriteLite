@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { playMoodChord, scheduleProceduralSfx } from '@/lib/story-audio-engine';
 import {
   CANVAS_HEIGHT,
   CANVAS_WIDTH,
@@ -8,7 +9,7 @@ import {
   drawFrame,
   loadTimelineAssets,
 } from '@/lib/story-canvas-renderer';
-import type { PerformanceTimeline } from '@/lib/story-performance';
+import type { AudioMood, PerformanceTimeline } from '@/lib/story-performance';
 
 export function TheatreStage({
   timeline,
@@ -115,39 +116,50 @@ export function TheatreStage({
   );
 }
 
-export function useStoryScore(enabled: boolean, cue: number) {
+export function useStoryScore(
+  enabled: boolean,
+  cursor: number,
+  timeline?: PerformanceTimeline | null,
+) {
   const audio = useRef<AudioContext | null>(null);
+  const moodRef = useRef<AudioMood>('gentle');
+
+  const activeCue = cursor > 0 && timeline ? timeline.cues[cursor - 1] ?? null : null;
+  const activeScene = activeCue && timeline
+    ? timeline.scenes.find((sc) => sc.id === activeCue.sceneId) ?? timeline.scenes[0]
+    : timeline?.scenes[0];
+  moodRef.current = activeScene?.audioMood ?? timeline?.audioMood ?? 'gentle';
+
   useEffect(() => {
     if (!enabled || !window.AudioContext) return;
     const context = new AudioContext();
     audio.current = context;
     let chord = 0;
-    function playChord() {
-      const root = [146.83, 110, 130.81, 98][chord++ % 4];
-      for (const ratio of [1, 1.5, 2, 3]) tone(context, root * ratio, 0.013 / ratio, 5.5);
-    }
-    playChord();
-    const loop = window.setInterval(playChord, 4400);
+    let timerId: number | undefined;
+    let disposed = false;
+
+    const scheduleNext = () => {
+      if (disposed) return;
+      const stepSec = playMoodChord(context, context.destination, moodRef.current, chord++);
+      timerId = window.setTimeout(scheduleNext, Math.max(1500, stepSec * 1000));
+    };
+
+    scheduleNext();
     return () => {
-      clearInterval(loop);
+      disposed = true;
+      if (timerId !== undefined) window.clearTimeout(timerId);
       audio.current = null;
       void context.close();
     };
   }, [enabled]);
-  useEffect(() => {
-    if (cue && audio.current) tone(audio.current, 659.25, 0.022, 0.65);
-  }, [cue]);
-}
 
-function tone(context: AudioContext, frequency: number, volume: number, duration: number) {
-  const start = context.currentTime;
-  const note = context.createOscillator();
-  const envelope = context.createGain();
-  note.frequency.value = frequency;
-  envelope.gain.setValueAtTime(0, start);
-  envelope.gain.linearRampToValueAtTime(volume, start + duration * 0.18);
-  envelope.gain.exponentialRampToValueAtTime(0.00001, start + duration);
-  note.connect(envelope).connect(context.destination);
-  note.start(start);
-  note.stop(start + duration);
+  useEffect(() => {
+    const context = audio.current;
+    if (!context || cursor <= 0 || !activeCue) return;
+    if (activeCue.sfx && activeCue.sfx !== 'none') {
+      scheduleProceduralSfx(context, context.destination, activeCue.sfx, context.currentTime + 0.02);
+    } else {
+      scheduleProceduralSfx(context, context.destination, 'sparkle', context.currentTime + 0.02);
+    }
+  }, [cursor, activeCue]);
 }

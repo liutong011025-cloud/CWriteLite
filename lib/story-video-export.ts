@@ -1,3 +1,4 @@
+import { scheduleTimelineAudioBed } from './story-audio-engine';
 import {
   CANVAS_HEIGHT,
   CANVAS_WIDTH,
@@ -70,47 +71,6 @@ function sanitizeDownloadFilename(title: string, extension: 'mp4' | 'webm'): str
     .replace(/^-+|-+$/g, '')
     .slice(0, 64);
   return `${slug || 'story-theater'}.${extension}`;
-}
-
-function scheduleScoreIntoDestination(
-  audioCtx: AudioContext,
-  destination: MediaStreamAudioDestinationNode,
-  totalDuration: number,
-  cues: PerformanceCue[],
-) {
-  const roots = [146.83, 110, 130.81, 98];
-  const baseStart = audioCtx.currentTime + 0.05;
-  let chordIdx = 0;
-
-  for (let offset = 0; offset < totalDuration; offset += 4.4) {
-    const root = roots[chordIdx++ % roots.length];
-    const start = baseStart + offset;
-    const dur = Math.min(5.2, Math.max(0.6, totalDuration - offset));
-    for (const ratio of [1, 1.5, 2, 3]) {
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.frequency.value = root * ratio;
-      gain.gain.setValueAtTime(0.00001, start);
-      gain.gain.linearRampToValueAtTime(0.011 / ratio, start + Math.min(0.8, dur * 0.2));
-      gain.gain.exponentialRampToValueAtTime(0.00001, start + dur);
-      osc.connect(gain).connect(destination);
-      osc.start(start);
-      osc.stop(start + dur);
-    }
-  }
-
-  for (const cue of cues) {
-    const start = baseStart + cue.start;
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    osc.frequency.value = 659.25;
-    gain.gain.setValueAtTime(0.00001, start);
-    gain.gain.linearRampToValueAtTime(0.018, start + 0.1);
-    gain.gain.exponentialRampToValueAtTime(0.00001, start + 0.55);
-    osc.connect(gain).connect(destination);
-    osc.start(start);
-    osc.stop(start + 0.6);
-  }
 }
 
 const LOCAL_VOICE_RATES = [0.96, 1.09, 0.91, 1.04, 1] as const;
@@ -322,10 +282,12 @@ export async function exportTimelineVideo(params: {
   const tracks: MediaStreamTrack[] = [...videoStream.getVideoTracks()];
 
   if (audioCtx && audioDest && (includeMusic || decodedVoices.length > 0)) {
-    if (includeMusic) {
-      scheduleScoreIntoDestination(audioCtx, audioDest, timeline.totalDuration, timeline.cues);
-    }
     const baseStart = audioCtx.currentTime + 0.05;
+    scheduleTimelineAudioBed(audioCtx, audioDest, timeline, {
+      includeMusic,
+      includeSfx: true,
+      baseStart,
+    });
     for (const { cue, buffer, playbackRate } of decodedVoices) {
       const source = audioCtx.createBufferSource();
       source.buffer = buffer;
