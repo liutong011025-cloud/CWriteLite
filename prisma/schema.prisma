@@ -105,6 +105,22 @@ model Story {
   updatedAt DateTime @updatedAt
   revisions Revision[]
   videoJobs VideoJob[]
+  performances StoryPerformance[]
+}
+model StoryPerformance {
+  id String @id @default(cuid())
+  storyId String
+  story Story @relation(fields:[storyId],references:[id],onDelete:Cascade)
+  inputHash String
+  version Int @default(1)
+  status String @default("pending")
+  claimToken String?
+  expiresAt DateTime?
+  timeline Json?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([storyId, inputHash])
+  @@index([storyId, updatedAt])
 }
 model Revision {
   id String @id @default(cuid())

@@ -179,11 +179,20 @@ export default function Page() {
         if (latest.current)
             await save(latest.current);
     } await queue.current; }
+    function triggerStoryPerformancePlan(storyId: string) {
+        if (!storyId) return;
+        void fetch('/api/story-theater/direct', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ kind: 'plan', storyId }),
+        }).catch(() => {});
+    }
     async function saveForStoryAnimation() {
         const current = latest.current;
         if (!current) throw new Error('Open your writing to play its animation.');
         if (!pending.current && !saving.current && queuedSaves.current.has(current.id)) await save(current);
         await flush();
+        triggerStoryPerformancePlan(current.id);
         return current;
     }
     useEffect(() => { const listener = (e: BeforeUnloadEvent) => { if (pending.current || saveStatus === 'Saving…' || saveStatus.startsWith('Not saved')) {
@@ -260,7 +269,7 @@ export default function Page() {
         }finally{setDiscardBusy(false);}
     }
     async function toStage(stage: Screen, propagateError = false) { if (!latest.current)
-        return; try { await changePage('Saving and opening your page…',async()=>{const s = { ...latest.current!, stage }; update(s); await flush(); setScreen(stage);}); } catch (error) { if(propagateError)throw error; /* Keep editing when the save could not finish. */ } }
+        return; try { await changePage('Saving and opening your page…',async()=>{const s = { ...latest.current!, stage }; update(s); await flush(); setScreen(stage); if (stage === 'finish' || stage === 'drama-finish') triggerStoryPerformancePlan(s.id);}); } catch (error) { if(propagateError)throw error; /* Keep editing when the save could not finish. */ } }
     function toggle(id: string) { const card=characters.find(c=>c.id===id); const aliases=card?characters.filter(c=>packCardKey(c)===packCardKey(card)).map(c=>c.id):[id]; const remaining=chosen.filter(x=>!aliases.includes(x)); const ids = chosen.includes(id) ? remaining : [...remaining, id]; setChosen(ids); if (story && story.status !== 'published') {
         update({ ...story, characterIds: ids, characterSnapshots: ids.map(x => story.characterSnapshots.find(c => c.id === x) || characters.find(c => c.id === x)!).filter(Boolean) });
     } }
@@ -323,6 +332,7 @@ export default function Page() {
         if(adventureTopic(s.canvas?.adventureTopic))setAdventureComplete(s);
         setScreen('map');
         toast.success(`Your ${writingType(s)} is saved on your map.`);
+        triggerStoryPerformancePlan(s.id);
         void requestGrowth(s.id);
     });
     }
