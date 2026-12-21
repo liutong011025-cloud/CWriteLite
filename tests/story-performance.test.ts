@@ -303,6 +303,24 @@ test('fallback directions and AI director limit checks behave deterministically'
   assert.equal(withinAiDirectorLimits(Array.from({ length: 20 }, () => 'a'.repeat(850))), false);
 });
 
+test('stories without explicit setting images reuse matching public/adventure scenic backgrounds', () => {
+  const story: PerformanceStoryInput = {
+    id: 'story_scenic_fallback',
+    title: 'Across Worlds',
+    sections: [
+      'Fox crossed the wooden bridge over the river.',
+      'Then Rabbit blasted off in a rocket to a glowing planet in space.',
+    ],
+    characterSnapshots: [
+      { id: 'fox', name: 'Fox', imageUrl: '/dramacharacter/Fox Vendor.webp' },
+      { id: 'rabbit', name: 'Rabbit', imageUrl: '/dramacharacter/Rabbit Postman.webp' },
+    ],
+  };
+  const panels = buildCanonicalPanels(story);
+  assert.equal(panels[0].background, '/adventure/scene-wetlands.webp');
+  assert.equal(panels[1].background, '/adventure/scene-space.webp');
+});
+
 test('safe image proxy helper enforces HTTPS allowlist, public DNS, MIME sniffing, redirect rejection, and size limits', async () => {
   // Protocol & allowlist checks
   assert.equal(validateProxyImageUrl('http://v3.fal.media/a.png'), null);

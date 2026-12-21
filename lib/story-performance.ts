@@ -4,7 +4,28 @@ import { STAGES, type CanvasNode, type Character, type DramaProject, type StoryC
 
 export const PERFORMANCE_SCHEMA_VERSION = 1;
 export const PERFORMANCE_HASH_VERSION = 'story-performance-v1';
-export const FALLBACK_BACKGROUND = '/storybook-forest.webp';
+export const FALLBACK_BACKGROUND = '/adventure/scene-rainforest.webp';
+
+const SCENE_ASSET_MATCHERS: ReadonlyArray<{ pattern: RegExp; background: string }> = [
+  { pattern: /\b(?:space|planet\w*|rocket\w*|star\w*|galaxy|moon|alien\w*|astronaut\w*|shuttle)\b/iu, background: '/adventure/scene-space.webp' },
+  { pattern: /\b(?:ocean|sea|coral|whale\w*|shark\w*|dolphin\w*|submarine|reef|beach|island)\b/iu, background: '/adventure/scene-ocean.webp' },
+  { pattern: /\b(?:polar|arctic|antarctic|penguin\w*|glacier|iceberg|igloo)\b/iu, background: '/adventure/scene-polar.webp' },
+  { pattern: /\b(?:winter|snow\w*|frost\w*|sled\w*|blizzard|ski\w*)\b/iu, background: '/adventure/scene-winter.webp' },
+  { pattern: /\b(?:river\w*|bridge\w*|wetland\w*|pond\w*|lake\w*|stream\w*|creek|lily|lotus|marsh|swamp)\b/iu, background: '/adventure/scene-wetlands.webp' },
+  { pattern: /\b(?:museum|dinosaur\w*|fossil\w*|exhibit\w*|gallery|statue\w*)\b/iu, background: '/adventure/scene-museum.webp' },
+  { pattern: /\b(?:farm\w*|barn|meadow|field\w*|orchard|chicken\w*|duck\w*)\b/iu, background: '/farm-home-background.webp' },
+  { pattern: /\b(?:forest|jungle|rainforest|treehouse|woods|waterfall|vine\w*)\b/iu, background: '/adventure/scene-rainforest.webp' },
+];
+
+export function matchScenicAssetBackground(text: string, fallback = FALLBACK_BACKGROUND): string {
+  const sample = text.trim();
+  if (sample) {
+    for (const entry of SCENE_ASSET_MATCHERS) {
+      if (entry.pattern.test(sample)) return entry.background;
+    }
+  }
+  return fallback;
+}
 export const MAX_DRAMA_ACTORS = 8;
 export const MAX_STORY_ACTORS = 4;
 
@@ -562,10 +583,8 @@ export function buildCanonicalPanels(
     }))
     .filter((asset) => Boolean(asset.source || asset.label));
 
-  const fallbackBg =
-    settings.at(-1)?.source ||
-    adventureTopic(canvas.adventureTopic)?.background ||
-    FALLBACK_BACKGROUND;
+  const explicitTopicBg = adventureTopic(canvas.adventureTopic)?.background;
+  const defaultSettingBg = settings.at(-1)?.source || explicitTopicBg;
 
   const dramaScenes = canvas.drama?.scenes ?? [];
   if (dramaScenes.length > 0) {
@@ -577,7 +596,18 @@ export function buildCanonicalPanels(
       if (!scene) continue;
       const sceneId = `scene-${sceneIdx}`;
       const name = sceneTitle(sceneIdx, scene.name || `Scene ${sceneIdx + 1}`);
-      const bg = sanitizeImageSource(scene.backgroundImageUrl) || fallbackBg;
+      const sceneHintText = [
+        scene.name,
+        scene.settingDescription,
+        scene.sceneDescription,
+        scene.backgroundPrompt,
+      ]
+        .filter(Boolean)
+        .join(' ');
+      const bg =
+        sanitizeImageSource(scene.backgroundImageUrl) ||
+        defaultSettingBg ||
+        matchScenicAssetBackground(sceneHintText);
 
       // Preserve ALL up to 8 Drama actors with exact bottom-center x/y, scale, flipped
       const sceneActors: CanonicalActor[] = [];
@@ -687,7 +717,7 @@ export function buildCanonicalPanels(
     const sceneName = STAGES[partIndex] || `Scene ${sceneIdx + 1}`;
     const sceneText = normalizedWords(text);
     const setting = settings.find((asset) => mentions(sceneText, asset.label));
-    const bg = setting?.source || fallbackBg;
+    const bg = setting?.source || defaultSettingBg || matchScenicAssetBackground(text);
 
     const segments = text.split(/(\u201c[^\u201d]+\u201d|"[^"]+")/g);
     const parsedEntries: Array<{ caption: string; speaker?: CastMember }> = [];

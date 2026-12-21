@@ -113,14 +113,118 @@ function scheduleScoreIntoDestination(
   }
 }
 
+const LOCAL_VOICE_RATES = [0.96, 1.09, 0.91, 1.04, 1] as const;
+
+type LocalVoiceWorkerReply =
+  | { id: number; samples: Int16Array; sampleRate: number }
+  | { id: number; error: string };
+
+function hasLatinLetters(text: string): boolean {
+  return /[a-z]/i.test(text);
+}
+
+/**
+ * Synthesizes spoken voice audio using CWriteLite's bundled offline SVOX Pico
+ * WASM worker (`/story-narration/voice-worker.mjs`) when cloud TTS is unavailable
+ * or disabled, so exported MP4s still include audible narration & dialogue.
+ */
+function createOfflineVoiceSynthesizer() {
+  if (typeof Worker === 'undefined') return null;
+  let worker: Worker | null = null;
+  let seq = 0;
+
+  const ensureWorker = () => {
+    if (!worker) {
+      worker = new Worker('/story-narration/voice-worker.mjs', { type: 'module' });
+    }
+    return worker;
+  };
+
+  return {
+    synthesize(
+      audioCtx: AudioContext,
+      text: string,
+      signal?: AbortSignal,
+    ): Promise<AudioBuffer | null> {
+      const cleaned = text.trim();
+      if (!cleaned || !hasLatinLetters(cleaned) || signal?.aborted) {
+        return Promise.resolve(null);
+      }
+      return new Promise((resolve) => {
+        let engine: Worker;
+        try {
+          engine = ensureWorker();
+        } catch {
+          resolve(null);
+          return;
+        }
+        const id = ++seq;
+        let settled = false;
+        const finish = (buf: AudioBuffer | null) => {
+          if (settled) return;
+          settled = true;
+          window.clearTimeout(timer);
+          engine.removeEventListener('message', onMessage);
+          engine.removeEventListener('error', onError);
+          signal?.removeEventListener('abort', onAbort);
+          resolve(buf);
+        };
+        const onMessage = (event: MessageEvent<LocalVoiceWorkerReply>) => {
+          if (!event.data || event.data.id !== id) return;
+          if ('error' in event.data || !event.data.samples?.length) {
+            finish(null);
+            return;
+          }
+          try {
+            const { samples, sampleRate } = event.data;
+            const buffer = audioCtx.createBuffer(1, samples.length, sampleRate);
+            const channel = buffer.getChannelData(0);
+            for (let i = 0; i < samples.length; i++) {
+              channel[i] = samples[i] / 32768;
+            }
+            finish(buffer);
+          } catch {
+            finish(null);
+          }
+        };
+        const onError = () => finish(null);
+        const onAbort = () => finish(null);
+        const timer = window.setTimeout(() => finish(null), 12_000);
+
+        engine.addEventListener('message', onMessage);
+        engine.addEventListener('error', onError);
+        signal?.addEventListener('abort', onAbort, { once: true });
+        engine.postMessage({ id, text: cleaned });
+      });
+    },
+    dispose() {
+      worker?.terminate();
+      worker = null;
+    },
+  };
+}
+
 export async function exportTimelineVideo(params: {
   timeline: PerformanceTimeline;
   includeMusic?: boolean;
+  includeVoice?: boolean;
   fetchVoiceBlob?: (cue: PerformanceCue) => Promise<Blob | null>;
   onProgress?: (percent: number, phase: string) => void;
   signal?: AbortSignal;
-}): Promise<{ blob: Blob; filename: string; format: VideoExportFormat }> {
-  const { timeline, includeMusic = true, fetchVoiceBlob, onProgress, signal } = params;
+}): Promise<{
+  blob: Blob;
+  filename: string;
+  format: VideoExportFormat;
+  voiceTrackSource: 'cloud' | 'local-wasm' | 'mixed' | 'none';
+}> {
+  const {
+    timeline,
+    includeMusic = true,
+    includeVoice = true,
+    fetchVoiceBlob,
+    onProgress,
+    signal,
+  } = params;
   const probe = probeVideoExportSupport();
   if (!probe.supported) {
     throw new Error(probe.reason);
@@ -150,7 +254,10 @@ export async function exportTimelineVideo(params: {
 
   let audioCtx: AudioContext | null = null;
   let audioDest: MediaStreamAudioDestinationNode | null = null;
-  const decodedVoices: Array<{ cue: PerformanceCue; buffer: AudioBuffer }> = [];
+  const decodedVoices: Array<{ cue: PerformanceCue; buffer: AudioBuffer; playbackRate: number }> = [];
+  let cloudVoiceCount = 0;
+  let localVoiceCount = 0;
+  const offlineSynth = includeVoice ? createOfflineVoiceSynthesizer() : null;
 
   if (typeof window.AudioContext !== 'undefined') {
     try {
@@ -160,20 +267,35 @@ export async function exportTimelineVideo(params: {
       }
       audioDest = audioCtx.createMediaStreamDestination();
 
-      if (fetchVoiceBlob) {
-        onProgress?.(6, 'Preparing voice audio…');
+      if (includeVoice) {
+        onProgress?.(6, 'Preparing narration & character voices…');
         for (let i = 0; i < timeline.cues.length; i++) {
           if (signal?.aborted) throw new DOMException('Export cancelled.', 'AbortError');
           const cue = timeline.cues[i];
-          try {
-            const blob = await fetchVoiceBlob(cue);
-            if (blob) {
-              const arrayBuf = await blob.arrayBuffer();
-              const decoded = await audioCtx.decodeAudioData(arrayBuf.slice(0));
-              decodedVoices.push({ cue, buffer: decoded });
+          let gotVoice = false;
+
+          if (fetchVoiceBlob) {
+            try {
+              const blob = await fetchVoiceBlob(cue);
+              if (blob) {
+                const arrayBuf = await blob.arrayBuffer();
+                const decoded = await audioCtx.decodeAudioData(arrayBuf.slice(0));
+                decodedVoices.push({ cue, buffer: decoded, playbackRate: 1 });
+                cloudVoiceCount += 1;
+                gotVoice = true;
+              }
+            } catch {
+              // Fall through to bundled local WASM narration engine
             }
-          } catch {
-            // Skip failed voice cue cleanly without failing video export
+          }
+
+          if (!gotVoice && offlineSynth) {
+            const localBuffer = await offlineSynth.synthesize(audioCtx, cue.caption, signal);
+            if (localBuffer) {
+              const rate = LOCAL_VOICE_RATES[(cue.voice || 0) % LOCAL_VOICE_RATES.length];
+              decodedVoices.push({ cue, buffer: localBuffer, playbackRate: rate });
+              localVoiceCount += 1;
+            }
           }
         }
       }
@@ -183,7 +305,11 @@ export async function exportTimelineVideo(params: {
       }
       audioCtx = null;
       audioDest = null;
+    } finally {
+      offlineSynth?.dispose();
     }
+  } else {
+    offlineSynth?.dispose();
   }
 
   if (signal?.aborted) {
@@ -200,17 +326,28 @@ export async function exportTimelineVideo(params: {
       scheduleScoreIntoDestination(audioCtx, audioDest, timeline.totalDuration, timeline.cues);
     }
     const baseStart = audioCtx.currentTime + 0.05;
-    for (const { cue, buffer } of decodedVoices) {
+    for (const { cue, buffer, playbackRate } of decodedVoices) {
       const source = audioCtx.createBufferSource();
       source.buffer = buffer;
+      source.playbackRate.value = playbackRate;
       const gain = audioCtx.createGain();
-      gain.gain.value = 0.92;
+      gain.gain.value = 0.96;
       source.connect(gain).connect(audioDest);
-      const maxPlayDur = Math.max(0.2, cue.end - cue.start);
-      source.start(baseStart + cue.start, 0, Math.min(buffer.duration, maxPlayDur));
+      const maxPlayDur = Math.max(0.25, cue.end - cue.start);
+      const maxBufferDur = Math.min(buffer.duration, maxPlayDur * Math.max(0.5, playbackRate));
+      source.start(baseStart + cue.start, 0, maxBufferDur);
     }
     tracks.push(...audioDest.stream.getAudioTracks());
   }
+
+  const voiceTrackSource: 'cloud' | 'local-wasm' | 'mixed' | 'none' =
+    cloudVoiceCount > 0 && localVoiceCount > 0
+      ? 'mixed'
+      : cloudVoiceCount > 0
+        ? 'cloud'
+        : localVoiceCount > 0
+          ? 'local-wasm'
+          : 'none';
 
   const combinedStream = new MediaStream(tracks);
   const chunks: BlobPart[] = [];
@@ -295,7 +432,7 @@ export async function exportTimelineVideo(params: {
     const blob = await stopped;
     onProgress?.(100, `Saved ${format.label}`);
     const filename = sanitizeDownloadFilename(timeline.title, format.extension);
-    return { blob, filename, format };
+    return { blob, filename, format, voiceTrackSource };
   } finally {
     cleanup();
   }

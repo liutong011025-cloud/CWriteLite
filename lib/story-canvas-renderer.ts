@@ -693,7 +693,7 @@ function drawSpeechBubble(
   if (alpha <= 0.01) return;
 
   const isThought = cue.kind === 'thought';
-  const maxTextW = Math.min(500, w * 0.44);
+  const maxTextW = Math.min(430, w * 0.38);
   const padX = 22;
   const padY = 16;
   const lineH = 26;
@@ -712,9 +712,23 @@ function drawSpeechBubble(
 
   const box = cue.speakerId ? actorBoxes.get(cue.speakerId) : undefined;
   const anchorX = box ? box.cx : w / 2;
-  const left = clamp(anchorX - bw / 2, 36, w - bw - 36);
-  const desiredTop = box ? box.topY - bh - 26 : 90;
-  const top = clamp(desiredTop, 56, h - bh - 86);
+  let left = clamp(anchorX - bw / 2, 36, w - bw - 36);
+  const desiredTop = box ? box.topY - bh - 30 : 88;
+  const top = clamp(desiredTop, 54, h - bh - 86);
+  // Nudge horizontally if overlapping an adjacent non-speaking actor's head
+  for (const [otherId, otherBox] of actorBoxes) {
+    if (otherId === cue.speakerId) continue;
+    const overlapY = top < otherBox.topY + 90 && top + bh > otherBox.topY - 8;
+    const otherLeft = otherBox.cx - otherBox.w * 0.38;
+    const otherRight = otherBox.cx + otherBox.w * 0.38;
+    if (overlapY && left < otherRight && left + bw > otherLeft) {
+      if (anchorX > otherBox.cx) {
+        left = clamp(otherRight + 14, 36, w - bw - 36);
+      } else {
+        left = clamp(otherLeft - bw - 14, 36, w - bw - 36);
+      }
+    }
+  }
   const tailX = clamp(anchorX, left + 30, left + bw - 30);
 
   ctx.globalAlpha = clamp(alpha, 0, 1);

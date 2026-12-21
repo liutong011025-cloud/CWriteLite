@@ -514,15 +514,24 @@ export default function StoryAnimation({
       const result = await exportTimelineVideo({
         timeline: activeTimeline,
         includeMusic: music,
+        includeVoice: readAloud,
         fetchVoiceBlob: cloudEnabled && readAloud ? fetchVoiceBlobForCue : undefined,
         signal: controller.signal,
         onProgress: (_pct, phase) => setExportStatus(phase),
       });
       triggerBlobDownload(result.blob, result.filename);
+      const voiceNote =
+        result.voiceTrackSource === 'cloud'
+          ? ' with expressive voice'
+          : result.voiceTrackSource === 'local-wasm'
+            ? ' with narrator voice'
+            : result.voiceTrackSource === 'mixed'
+              ? ' with mixed voice'
+              : '';
       setNotice(
         result.format.extension === 'mp4'
-          ? `Downloaded ${result.filename}`
-          : `Downloaded ${result.filename} (WebM fallback used by this browser).`,
+          ? `Downloaded ${result.filename}${voiceNote}`
+          : `Downloaded ${result.filename}${voiceNote} (WebM fallback used by this browser).`,
       );
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') {
@@ -690,14 +699,13 @@ export default function StoryAnimation({
         >
           {cloudEnabled ? 'Voice: expressive narrator' : 'Voice: device'}
         </button>
-        <span role="status">
-          {notice ||
-            (directionState === 'pending'
-              ? 'Enhancing scene direction…'
-              : directionState === 'ready'
-                ? 'AI scene direction active'
-                : '')}
-        </span>
+        {directionState === 'pending' && (
+          <span className="story-animation-direction-badge">Enhancing scene direction…</span>
+        )}
+        {directionState === 'ready' && (
+          <span className="story-animation-direction-badge">AI scene direction active</span>
+        )}
+        <span role="status">{notice}</span>
       </div>
       {readAloud && narrationPhase === 'needs-play' && (
         <p className="story-animation-audio-status" role="status">
