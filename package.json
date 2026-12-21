@@ -18,6 +18,7 @@
     "db:seed": "node --env-file=.env scripts/seed.mjs",
     "db:generate": "prisma generate",
     "video:worker": "node --import tsx worker/video-worker.ts",
+    "test": "node --import tsx --test tests/*.test.ts",
     "test:video": "node --import tsx scripts/verify-video.ts",
     "postinstall": "prisma generate"
   },

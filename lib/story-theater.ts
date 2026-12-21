@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { isIP } from 'node:net';
 
 export const THEATER_MODEL_TAG = 'cwrite-theater-v3';
 export const THEATER_JOB_MODE = 'theater-v3';
@@ -97,6 +98,68 @@ export type CharacterLike = {
 };
 
 const WORKER_JOB_ID_PATTERN = /^[a-zA-Z0-9_-]{4,64}$/;
+const DEFAULT_MEDIA_HOSTS = ['fal.media', 'fal.ai', 'volces.com', 'volccdn.com', 'bytecdn.cn'] as const;
+const DEFAULT_WORKER_TIMEOUT_MS = 25_000;
+
+function normalizeAllowedHost(raw: string): string {
+  const host = raw.trim().toLowerCase().replace(/^\.+/, '').replace(/\.+$/, '');
+  if (!host || /\s/.test(host) || isIP(host)) {
+    return '';
+  }
+  return host;
+}
+
+function getAllowedTheaterMediaHosts(appBaseUrl?: string): string[] {
+  const hosts = new Set<string>(DEFAULT_MEDIA_HOSTS);
+  for (const entry of (process.env.VIDEO_MEDIA_HOSTS || '').split(',')) {
+    const normalized = normalizeAllowedHost(entry);
+    if (normalized) {
+      hosts.add(normalized);
+    }
+  }
+  const base = (appBaseUrl ?? process.env.APP_BASE_URL ?? '').trim();
+  if (base) {
+    try {
+      const parsedBase = new URL(base);
+      if (parsedBase.protocol === 'https:') {
+        const normalized = normalizeAllowedHost(parsedBase.hostname);
+        if (normalized) {
+          hosts.add(normalized);
+        }
+      }
+    } catch {
+      // Ignore malformed APP_BASE_URL
+    }
+  }
+  return Array.from(hosts);
+}
+
+export function isAllowedTheaterMediaUrl(rawUrl: string, appBaseUrl?: string): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== 'https:' || parsed.username || parsed.password) {
+    return false;
+  }
+  const rawHost = parsed.hostname.toLowerCase();
+  const bareHost = rawHost.startsWith('[') && rawHost.endsWith(']') ? rawHost.slice(1, -1) : rawHost;
+  if (
+    !bareHost ||
+    bareHost.endsWith('.') ||
+    isIP(bareHost) !== 0 ||
+    bareHost === 'localhost' ||
+    bareHost.endsWith('.localhost') ||
+    bareHost.endsWith('.local') ||
+    bareHost.endsWith('.internal')
+  ) {
+    return false;
+  }
+  const allowedHosts = getAllowedTheaterMediaHosts(appBaseUrl);
+  return allowedHosts.some((host) => bareHost === host || bareHost.endsWith(`.${host}`));
+}
 
 export function getTheaterWorkerConfig(): TheaterWorkerConfig | null {
   const url = (process.env.THEATER_WORKER_URL || process.env.VIDEO_WORKER_URL || '')
@@ -136,17 +199,33 @@ export function resolvePublicAssetUrl(rawUrl: unknown, appBaseUrl?: string): str
     return '';
   }
   const trimmed = rawUrl.trim();
-  if (!trimmed) {
+  if (!trimmed || /[\u0000-\u001f\u007f\\]/.test(trimmed)) {
     return '';
   }
-  if (!trimmed.startsWith('/') || trimmed.startsWith('//')) {
-    return trimmed;
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+    let decodedPath = trimmed;
+    try {
+      decodedPath = decodeURIComponent(trimmed);
+    } catch {
+      return '';
+    }
+    const pathnameOnly = decodedPath.split(/[?#]/, 1)[0];
+    if (
+      decodedPath.includes('\\') ||
+      pathnameOnly.split('/').some((seg) => seg === '..' || seg.startsWith('.')) ||
+      pathnameOnly.toLowerCase().startsWith('/api/') ||
+      !/\.(?:png|webp|jpe?g)$/i.test(pathnameOnly)
+    ) {
+      return '';
+    }
+    const base = (appBaseUrl ?? process.env.APP_BASE_URL ?? '').trim().replace(/\/+$/, '');
+    if (!base) {
+      return '';
+    }
+    const candidate = `${base}${trimmed}`;
+    return isAllowedTheaterMediaUrl(candidate, base) ? candidate : '';
   }
-  const base = (appBaseUrl ?? process.env.APP_BASE_URL ?? '').trim().replace(/\/+$/, '');
-  if (!base) {
-    return trimmed;
-  }
-  return `${base}${trimmed}`;
+  return isAllowedTheaterMediaUrl(trimmed, appBaseUrl) ? trimmed : '';
 }
 
 function asString(value: unknown, fallback = ''): string {
@@ -313,6 +392,12 @@ export function buildTheaterSubmissionPayload(params: {
     };
   }
 
+  const sanitizedCharacters: TheaterCharacterInput[] = (characters || []).map((character) => ({
+    ...character,
+    imageUrl: resolvePublicAssetUrl(character.imageUrl, appBaseUrl),
+    spriteUrl: resolvePublicAssetUrl(character.spriteUrl, appBaseUrl),
+  }));
+
   return {
     storyId: story.id,
     revisionHash,
@@ -327,11 +412,11 @@ export function buildTheaterSubmissionPayload(params: {
         nodes,
         edges: rawEdges,
       },
-      characters,
+      characters: sanitizedCharacters,
       drama: dramaPayload,
     },
     drama: dramaPayload,
-    characters,
+    characters: sanitizedCharacters,
   };
 }
 
@@ -358,5 +443,6 @@ export async function fetchTheaterWorker(path: string, init: RequestInit = {}): 
     ...init,
     headers,
     cache: 'no-store',
+    signal: init.signal ?? AbortSignal.timeout(DEFAULT_WORKER_TIMEOUT_MS),
   });
 }

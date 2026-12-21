@@ -269,6 +269,39 @@ class _ThreadedWorkerHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPSer
     allow_reuse_address = True
 
 
+def _parse_byte_range(range_hdr: str, size: int) -> tuple[int, int]:
+    """Parse a single HTTP byte-range spec per RFC 9110; raises ValueError if malformed or unsatisfiable."""
+    if size <= 0:
+        raise ValueError("Cannot satisfy byte range on empty file.")
+    spec = range_hdr[6:].split(",", 1)[0].strip()
+    if "-" not in spec:
+        raise ValueError("Missing range separator.")
+    start_str, end_str = (part.strip() for part in spec.split("-", 1))
+    if not start_str and not end_str:
+        raise ValueError("Empty range bounds.")
+    if not start_str:
+        if not end_str.isascii() or not end_str.isdigit():
+            raise ValueError("Invalid suffix range.")
+        suffix = int(end_str)
+        if suffix <= 0:
+            raise ValueError("Zero-length suffix range.")
+        start = max(0, size - suffix)
+        return start, size - 1
+    if not start_str.isascii() or not start_str.isdigit():
+        raise ValueError("Invalid range start.")
+    start = int(start_str)
+    if start >= size:
+        raise ValueError("Range start out of bounds.")
+    if not end_str:
+        return start, size - 1
+    if not end_str.isascii() or not end_str.isdigit():
+        raise ValueError("Invalid range end.")
+    end = int(end_str)
+    if end < start:
+        raise ValueError("Range end precedes start.")
+    return start, min(end, size - 1)
+
+
 def _make_handler(app: TheaterWorkerApp):
     class Handler(http.server.BaseHTTPRequestHandler):
         def log_message(self, format: str, *args: Any) -> None:
@@ -295,18 +328,22 @@ def _make_handler(app: TheaterWorkerApp):
             size = path.stat().st_size
             range_hdr = self.headers.get("Range") if support_range else None
             if range_hdr and range_hdr.startswith("bytes="):
-                spec = range_hdr[6:].split(",")[0].strip()
-                parts = spec.split("-", 1)
-                start = int(parts[0]) if parts[0] else 0
-                end = int(parts[1]) if len(parts) > 1 and parts[1] else size - 1
-                start = max(0, min(start, size - 1))
-                end = max(start, min(end, size - 1))
+                try:
+                    start, end = _parse_byte_range(range_hdr, size)
+                except ValueError:
+                    self.send_response(416)
+                    self.send_header("Content-Range", f"bytes */{size}")
+                    self.send_header("Content-Length", "0")
+                    self.send_header("X-Content-Type-Options", "nosniff")
+                    self.end_headers()
+                    return
                 length = end - start + 1
                 self.send_response(206)
                 self.send_header("Content-Type", content_type)
                 self.send_header("Accept-Ranges", "bytes")
                 self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
                 self.send_header("Content-Length", str(length))
+                self.send_header("X-Content-Type-Options", "nosniff")
                 self.end_headers()
                 with path.open("rb") as f:
                     f.seek(start)
@@ -324,6 +361,7 @@ def _make_handler(app: TheaterWorkerApp):
             if support_range:
                 self.send_header("Accept-Ranges", "bytes")
             self.send_header("Content-Length", str(size))
+            self.send_header("X-Content-Type-Options", "nosniff")
             self.end_headers()
             with path.open("rb") as f:
                 while True:

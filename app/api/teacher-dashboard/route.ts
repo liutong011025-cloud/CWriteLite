@@ -60,7 +60,7 @@ export async function POST(request:Request) {
       return NextResponse.json({recommendation:typeof result?.recommendation==='string'?result.recommendation.trim().slice(0,480):'',changes:trackedChanges(result?.changes,batch)});
     }
     if(body.action==='advice') {
-      const work=await prisma.story.findUnique({where:{id:String(body.storyId||'')},select:{title:true,content:true,sections:true,canvas:true}});
+      const work=await prisma.story.findFirst({where:{id:String(body.storyId||''),user:{role:'student'}},select:{title:true,content:true,sections:true,canvas:true}});
       if(!work)return NextResponse.json({error:'Work not found.'},{status:404});
       const mode=body.mode==='polish'?'Polish the teacher’s draft feedback without changing its meaning.':'Suggest constructive, specific feedback from a teacher’s perspective.';
       const scenes=(work.canvas as any)?.drama?.scenes;
