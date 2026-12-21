@@ -32,6 +32,10 @@
   transform: scale(1.24);
 }
 
+.story-header .header-left .village-home-link {display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+@media(max-width:1050px){.story-header .header-left .header-back-button span{display:none}}
+main[data-student-destinations] .knowledge-backpack-back,
+main[data-stage="mailbox"] .personal-board-back {display:none}
 .site-destination-header :is(button, a):focus-visible { outline-color: #ffefbf; }
 .site-destination-header .header-title .wood-title {
   padding: 4px 8px;

@@ -1,5 +1,6 @@
 'use client'
 
+import type { Story } from '@/lib/types'
 import { useState } from 'react'
 import { ArrowLeft, ArrowRight, Backpack, BookOpen, Check, Copy, Eye, Footprints, Heart, Lightbulb, Link2, MapPin, MessageCircle, Quote, Sparkles } from 'lucide-react'
 import { arcadeCardPacks, arcadePhraseCards, archivedArcadeCards, type RiverCard } from '@/lib/arcade-cards'
@@ -8,6 +9,8 @@ import { archivedMazeCards, backpackCardImage, backpackCards, mazeCardPacks, typ
 import './knowledge-backpack.css'
 
 type KnowledgeBackpackProps = {
+  drafts: Story[]
+  onUseItem: (story:Story,card:BackpackCard)=>void
   collectedIds: readonly string[]
   onBack: () => void
   onPlay: () => void
@@ -42,7 +45,7 @@ const packCollections: readonly { id: string; title: string; game?: string; card
   { id: 'earlier-finds', title: 'Earlier Finds', cards: [...archivedMazeCards, ...archivedArcadeCards] },
 ]
 
-export default function KnowledgeBackpack({ collectedIds, onBack, onPlay, onCopyError }: KnowledgeBackpackProps) {
+export default function KnowledgeBackpack({ drafts,onUseItem,collectedIds, onBack, onPlay, onCopyError }: KnowledgeBackpackProps) {
   const [copied, setCopied] = useState<BackpackCard['id'] | null>(null)
   const [copyMessage, setCopyMessage] = useState('')
   const [viewing, setViewing] = useState<RiverCard | null>(null)
@@ -123,6 +126,12 @@ export default function KnowledgeBackpack({ collectedIds, onBack, onPlay, onCopy
                         alt="" width={320} height={320} loading="lazy" decoding="async" draggable={false} />}
                       <span className="knowledge-backpack-kind"><Icon size={15} aria-hidden="true" /> {card.kind}</span>
                       <h3>{card.term}</h3>
+                      {(card.kind==='Story item'||['lantern','telescope'].includes(card.term)) &&
+                        <select aria-label={'Add '+card.term+' to a draft'} value="" disabled={!drafts.length}
+                          onChange={e=>{const draft=drafts.find(s=>s.id===e.target.value);if(draft)onUseItem(draft,card)}}>
+                          <option value="">{drafts.length?'Add to Story Canvas…':'Start a story to use this item'}</option>
+                          {drafts.map(d=><option key={d.id} value={d.id}>{d.title || 'Untitled'} · {new Date(d.updatedAt).toLocaleDateString()}</option>)}
+                        </select>}
                       <p>{card.meaning}</p>
                       <p className="knowledge-backpack-example">{card.example}</p>
                       <button

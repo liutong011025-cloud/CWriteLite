@@ -16,12 +16,9 @@ const guides: Record<string, readonly GuideStep[]> = {
     {target:'.deck-bottom > button',title:'Ready to plan?',text:'Choose at least one character, then click this button to open your Story Canvas.'},
   ],
   studio: [
-    {target:'.species-picker',title:'Choose a species',text:'First, choose what kind of character you want to create. You can also imagine your own species.'},
-    {target:'.character-input-fields',title:'Tell us about your character',text:'Give your character a name. Add how they look or what they are like.'},
-    {target:'.sketch-section',title:'Add a drawing if you want',text:'Choose Add a drawing to open the pencil and eraser. You can also make a portrait using just your words.'},
-    {target:'.tips-box',title:'Need a word?',text:'Click a details field and AI Tips will help with that field. Tap a word you like, then change it to fit your character.'},
-    {target:'.studio-footer > div',title:'Make your portrait',text:'Select Generate portrait to turn your details into a picture for your card.'},
-    {target:'.portrait-section',title:'Save your card',text:'Your picture is ready to use straight away. Click Save character & continue to keep it in your deck.'},
+    {target:'.cw-left-panel',title:'Pick or draw a look',text:'Choose a storybook character template, or switch to Draw & AI Polish to sketch your own character.'},
+    {target:'.cw-inline-name-wrap',title:'Give your character a name',text:'Type a name right on the card, or tap the dice button for a random name.'},
+    {target:'.cw-save-btn',title:'Save and jump right in',text:'Click here to save your character and start creating right away.'},
   ],
   detail: [
     {target:'.character-detail',title:'Meet your character',text:'Read your character’s details here. The pencil lets you edit your card.'},

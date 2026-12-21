@@ -1,4 +1,5 @@
 'use client';
+import {CardSpread} from '@/components/lite/card-practice'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { AdventureTopicId } from '@/lib/adventure-topics';
@@ -567,14 +568,11 @@ export default function InspirationPlatformer(props: Props){
   {!props.arcade&&clue!==null&&<PixelClue topic={topic} clue={theme.clues[clue]} onContinue={dismiss}/>}
   {!props.arcade&&recap&&<PixelRecap topic={topic} ideas={state.current.hit.map(i=>theme.clues[i])} onContinue={ideas=>props.onFinish(kind,ideas)} onBack={()=>{setRecap(false);state.current.finished=false;if(atDoor){state.current.x=END-75;setAtDoor(false);}requestAnimationFrame(()=>stage.current?.focus());}}/>}
   {arcade&&(phrase||recap)&&<dialog
-   className="pixel-dialog phrase-adventure-dialog" ref={phraseDialog} aria-labelledby="phrase-adventure-dialog-title"
+   className="pixel-dialog phrase-adventure-dialog" ref={phraseDialog} aria-label={phrase ? "Card found" : "Run complete"}
    onCancel={event=>{event.preventDefault();if(phrase)dismiss();else onCancel();}}
   >
    {phrase
-    ? <><small>SENTENCE PATTERN FOUND</small><div className="phrase-adventure-card-layout">
-       <div><h3 id="phrase-adventure-dialog-title">{phrase.term}</h3><p>{phrase.meaning}</p><blockquote>{phrase.example}</blockquote></div>
-       <img className="phrase-adventure-card-art" src={arcadeCardImage(phrase.id)} alt="" width={320} height={320} />
-       </div><button type="button" autoFocus onClick={dismiss}>Keep exploring</button></>
+    ? <CardSpread key={phrase.id} card={phrase} close={dismiss}/>
     : <><h3 id="phrase-adventure-dialog-title">Run complete!</h3>
       {state.current.hit.length>0
        ? <ul>{state.current.hit.map(index=><li key={index}><strong>{arcadePhraseCards[index].term}</strong> {arcadePhraseCards[index].example}</li>)}</ul>

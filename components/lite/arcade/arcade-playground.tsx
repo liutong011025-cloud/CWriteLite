@@ -1,5 +1,6 @@
 'use client'
 
+import {CardSpread} from '@/components/lite/card-practice'
 import { useCallback, useEffect, useRef, useState, type ComponentType } from 'react'
 import { ArrowLeft, ArrowRight, Backpack, Sparkles, Volume2, VolumeX } from 'lucide-react'
 import { arcadeCardImage, arcadeCardPacks, arcadeProgressVersion, type ArcadeCard, type ArcadeCardId, type ArcadeGameId } from '@/lib/arcade-cards'
@@ -176,20 +177,9 @@ function ArcadeRound({
           ? <><p>Both levels complete!</p><button type="button" onClick={onRestart}>Replay this level</button></>
           : <p>{level === 0 ? 'Opening the next level…' : 'Saving your progress…'}</p>}
     </div>}
-    <dialog className="arcade-card-dialog" ref={dialog} aria-labelledby="arcade-card-title" aria-describedby="arcade-card-meaning"
+    <dialog className="arcade-card-dialog" ref={dialog} aria-label="Card found"
       onCancel={event => { event.preventDefault(); continueGame() }}>
-      {pickup && <>
-        <header><Sparkles size={19} aria-hidden="true" /><strong>Card found</strong><small>{pickup.kind}</small></header>
-        <div className="arcade-card-body">
-          <div>
-            <h2 id="arcade-card-title">{pickup.term}</h2>
-            <p id="arcade-card-meaning">{pickup.meaning}</p>
-            <p className="arcade-card-example">{pickup.example}</p>
-          </div>
-          <img src={arcadeCardImage(pickup.id)} alt="" width={320} height={320} draggable={false} />
-        </div>
-        <button type="button" onClick={continueGame} autoFocus>Continue <ArrowRight size={17} aria-hidden="true" /></button>
-      </>}
+      {pickup && <CardSpread key={pickup.id} card={pickup} close={continueGame}/>}
     </dialog>
   </>
 }

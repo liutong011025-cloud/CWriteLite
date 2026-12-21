@@ -1,5 +1,6 @@
 'use client'
 
+import {CardSpread} from '@/components/lite/card-practice'
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { ArrowLeft, ArrowRight, Backpack, Sparkles, Volume2, VolumeX } from 'lucide-react'
 import { backpackCardImage, type BackpackCardId } from '@/lib/backpack-cards'
@@ -357,31 +358,10 @@ function MazeRound({
     <dialog
       className="word-maze-card-dialog"
       ref={cardDialog}
-      aria-labelledby="word-maze-card-term"
-      aria-describedby="word-maze-card-meaning"
+      aria-label="Card found"
       onCancel={event => { event.preventDefault(); closeCard() }}
     >
-      {foundCard && <>
-        <div className="word-maze-discovery-heading"><Sparkles size={22} aria-hidden="true" /><span>Card found</span><small>{foundCard.kind}</small></div>
-        <div className="word-maze-card-body">
-          <div className="word-maze-card-copy">
-            <h2 className="word-maze-card-term" id="word-maze-card-term">{foundCard.term}</h2>
-            <p id="word-maze-card-meaning">{foundCard.meaning}</p>
-            <p className="word-maze-example">{foundCard.example}</p>
-          </div>
-          <img
-            className="word-maze-card-art"
-            src={backpackCardImage(foundCard.id)}
-            alt=""
-            width={320}
-            height={320}
-            draggable={false}
-          />
-        </div>
-        <div className="word-maze-card-actions">
-          <button type="button" autoFocus onClick={closeCard}>Continue <ArrowRight size={17} aria-hidden="true" /></button>
-        </div>
-      </>}
+      {foundCard && <CardSpread key={foundCard.id} card={foundCard} close={closeCard}/>}
     </dialog>
   </>
 }

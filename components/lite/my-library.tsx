@@ -72,7 +72,7 @@ export default function MyLibrary({ author, stories, mapState, onHome, onWriting
       <button type="button" className="my-library-hotspot my-library-books-hit" onClick={()=>openWriting('story')} aria-label="Open my writing" />
       <LibraryProgressBoard progress={progress} onOpen={openProgress} />
     </div>
-    <nav className="my-library-mobile-actions" aria-label="Library navigation"><button onClick={onHome}>Home</button><button onClick={onLumina}>Go to LuminAI Library</button><button onClick={onWritingMap}>Writing Map</button><button onClick={()=>openWriting('story')}>My Writing</button><button onClick={()=>openProgress()}>Writing Progress</button><button onClick={toggleMusic}>{muted?'Turn music on':'Turn music off'}</button>{onLogout&&<button onClick={onLogout}>Sign out</button>}</nav>
+    <nav className="my-library-mobile-actions" aria-label="Library navigation"><button onClick={onLumina}>Go to LuminAI Library</button><button onClick={onWritingMap}>Writing Map</button><button onClick={()=>openWriting('story')}>My Writing</button><button onClick={()=>openProgress()}>Writing Progress</button><button onClick={toggleMusic}>{muted?'Turn music on':'Turn music off'}</button>{onLogout&&<button onClick={onLogout}>Sign out</button>}</nav>
     {panel && <div className="my-library-overlay" onClick={closePanel}><section className="my-library-dialog" data-story-animation={Boolean(animationStory)} role="dialog" aria-modal="true" aria-labelledby="library-dialog-title" onClick={e=>e.stopPropagation()}>
       <button ref={closeButton} type="button" className="my-library-close" onClick={closePanel} aria-label="Close">×</button>
       {panel==='writing' ? animationStory ? <>

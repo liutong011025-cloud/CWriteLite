@@ -1,5 +1,6 @@
 'use client'
 
+import {Practice} from '../card-practice'
 import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, BookOpen } from 'lucide-react'
 import { riverArt, riverCards, type RiverCard } from '@/lib/arcade-cards'
@@ -36,9 +37,9 @@ export default function RiverCardDialog({ reward, close, inGame = false }: {
   useEffect(() => {
     if (reading) return
     const flip = window.setTimeout(() => setBack(true), 2400)
-    const next = inGame ? window.setTimeout(() => latestClose.current(), 10000) : undefined
+    const next = inGame && reward.id==='pair' ? window.setTimeout(() => latestClose.current(), 10000) : undefined
     return () => { window.clearTimeout(flip); window.clearTimeout(next) }
-  }, [inGame, reading])
+  }, [inGame, reading, reward.id])
 
   function turn(reverse: boolean) {
     setReading(true)
@@ -69,6 +70,7 @@ export default function RiverCardDialog({ reward, close, inGame = false }: {
           <h3><BookOpen size={20} aria-hidden="true" />Story example</h3>
           <p>{reward.example}</p>
         </div>
+        {inGame && reward.id!=='pair' && <Practice card={reward}/>}
       </section>
       <div className="light-controls">
         <div className="face-buttons" role="group" aria-label="Card side">

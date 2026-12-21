@@ -1329,7 +1329,6 @@ export default function UserProfilePage({
     >
       {/* My Farm - 固定視窗鋪滿，背景 object-cover 不露 firstmap，前景用 % 鎖定相對位置 */}
       <div ref={farmContainerRef} className="farm-viewport fixed inset-x-0 top-0 w-full overflow-hidden" style={{bottom:'var(--cwrite-footer-height)'}}>
-        {!isOtherFarm && onHome && <button type="button" onClick={onHome} className="farm-home-button fixed right-5 top-5 z-50 rounded-full border-2 border-[#b89759] bg-white/90 px-5 py-2 font-bold text-[#61472f] shadow-md hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-500">← Home</button>}
         {libraryEnabled && <LuminaLibrary key={currentUsername} username={currentUsername} open={libraryOpen} onClose={() => setLibraryOpen(false)} />}
         <style>{`
           @keyframes farm-breathe {

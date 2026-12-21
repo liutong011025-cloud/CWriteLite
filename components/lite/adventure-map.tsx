@@ -131,7 +131,6 @@ export default function AdventureMap({ unlocked, newlyUnlocked, completed, stori
           </div>}
         </div>;
       })}
-      <button type="button" className="adventure-farm-sign adventure-sign" style={{left:'17%',top:'88%'}} onClick={onFarm}>Home</button>
     </div>
     </div>
     {!completed && historyTopic && !history?.length && topicDrafts.length > 0 && <Modal title={historyTopic.name} onClose={()=>setViewingTopic(null)}>

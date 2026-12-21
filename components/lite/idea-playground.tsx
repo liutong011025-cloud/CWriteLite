@@ -207,7 +207,6 @@ export default function IdeaPlayground({ navigation, onBack, onMaze, onPhrase, o
 
   return <>
     <StorySiteHeader className="site-destination-header student-destination-header" onHome={onBack}
-      leading={<button type="button" className="header-back-button" aria-label="Back to village" title="Back to village" onClick={onBack}><ArrowLeft size={17} aria-hidden="true" /><span>Back</span></button>}
       actions={<>
         <button type="button" className="icon-button" aria-label={sound.enabled ? 'Mute door sounds' : 'Enable door sounds'}
           title={sound.enabled ? 'Mute door sounds' : 'Enable door sounds'} onClick={sound.toggle}>

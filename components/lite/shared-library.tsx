@@ -42,7 +42,7 @@ export default function SharedLibrary({onBack}:{onBack:()=>void}) {
       <button className="shared-library-hit shared-library-choose" type="button" aria-label="Choose a student" onClick={startStudents}/>
       <button className="shared-library-hit shared-library-browse" type="button" aria-label="Browse all writing" onClick={()=>startWorks(null)}/>
     </div>
-    <nav className="shared-library-mobile" aria-label="Library navigation"><button onClick={onBack}>Back to My Library</button><button onClick={startStudents}>Choose a student</button><button onClick={()=>startWorks(null)}>Browse all</button></nav>
+    <nav className="shared-library-mobile" aria-label="Library navigation"><button onClick={startStudents}>Choose a student</button><button onClick={()=>startWorks(null)}>Browse all</button></nav>
     {panel && <div className="shared-library-overlay" onClick={()=>setPanel(null)}><section className="shared-library-dialog" role="dialog" aria-modal="true" aria-labelledby="shared-library-title" onClick={e=>e.stopPropagation()}>
       <button type="button" className="shared-library-close" aria-label="Close" onClick={()=>setPanel(null)}>×</button>
       {panel==='reading' && selected ? <><button type="button" className="shared-library-return" onClick={()=>setPanel('works')}>← Back to books</button><h2 id="shared-library-title">{selected.title || 'Untitled'}</h2><p className="shared-library-byline">By {selected.author} · {selected.workType==='drama'?'Drama':'Story'}</p><article className="shared-library-reading">{selected.content || 'This writing has no text to display yet.'}</article></> : <>
