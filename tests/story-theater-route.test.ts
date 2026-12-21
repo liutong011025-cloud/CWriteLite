@@ -613,6 +613,118 @@ test('authorized owner GET polls worker, syncs VideoJob, and proxies Range video
     assert.equal(previewResp.status, 200);
     assert.equal(previewResp.headers.get('content-type'), 'image/png');
     assert.equal(previewResp.headers.get('cache-control'), 'private, max-age=3600');
+    assert.equal(previewResp.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(streamResp.headers.get('x-content-type-options'), 'nosniff');
+  } finally {
+    ctx.cleanup();
+  }
+});
+
+test('resolvePublicAssetUrl blocks SSRF, local paths, traversal, and untrusted hosts', () => {
+  const savedHosts = process.env.VIDEO_MEDIA_HOSTS;
+  process.env.VIDEO_MEDIA_HOSTS = 'cdn.school.example';
+  try {
+    assert.equal(
+      storyTheater.resolvePublicAssetUrl('https://v3.fal.media/files/hero.png'),
+      'https://v3.fal.media/files/hero.png',
+    );
+    assert.equal(
+      storyTheater.resolvePublicAssetUrl('https://assets.cdn.school.example/a.webp'),
+      'https://assets.cdn.school.example/a.webp',
+    );
+    assert.equal(
+      storyTheater.resolvePublicAssetUrl('/uploads/cat.png', 'https://cwrite.example.edu/'),
+      'https://cwrite.example.edu/uploads/cat.png',
+    );
+
+    const blocked = [
+      'file:///etc/passwd',
+      '/etc/passwd',
+      '/api/story-theater/secret.png',
+      '../../.env',
+      '/uploads/../.env',
+      '/uploads/%2e%2e/.env',
+      '/uploads/.secret.png',
+      'http://v3.fal.media/files/hero.png',
+      'http://169.254.169.254/latest/meta-data/',
+      'https://127.0.0.1/secret.png',
+      'https://10.0.0.5/internal.png',
+      'https://[::1]/secret.png',
+      'https://localhost/secret.png',
+      'https://evil.example/payload.png',
+      'https://user:pass@v3.fal.media/files/hero.png',
+      'data:image/png;base64,iVBORw0KGgo=',
+    ];
+    for (const candidate of blocked) {
+      assert.equal(
+        storyTheater.resolvePublicAssetUrl(candidate, 'https://cwrite.example.edu'),
+        '',
+        `Expected blocked media URL: ${candidate}`,
+      );
+    }
+  } finally {
+    if (savedHosts === undefined) delete process.env.VIDEO_MEDIA_HOSTS;
+    else process.env.VIDEO_MEDIA_HOSTS = savedHosts;
+  }
+});
+
+test('proxy rejects upstream errors without caching or leaking raw worker details and attaches timeout signal', async () => {
+  const ctx = setup({
+    loggedIn: true,
+    user: { id: 'user_alice', username: 'alice', role: 'student' },
+    workerUrl: 'http://worker.internal:8787',
+    workerSecret: 'top-secret-worker-key',
+    initialJobs: [
+      {
+        id: 'vj_alice_err',
+        userId: 'user_alice',
+        storyId: 'story_alice_1',
+        revisionHash: 'rev_alice_err',
+        model: storyTheater.THEATER_MODEL_TAG,
+        status: 'succeeded',
+        errorMessage: '',
+        outputUrl: '',
+        plan: {
+          mode: storyTheater.THEATER_JOB_MODE,
+          workerJobId: 'job_alice_err1',
+          quality: '720p30',
+        },
+        createdAt: new Date('2026-01-02T00:00:00Z'),
+        updatedAt: new Date('2026-01-02T00:00:00Z'),
+      },
+    ],
+    fetchHandler: async (url, init) => {
+      assert.ok(init?.signal, 'fetchTheaterWorker must pass an AbortSignal timeout');
+      if (url.endsWith('/video.mp4')) {
+        return new Response('internal stack trace: /srv/secret/path', { status: 500 });
+      }
+      if (url.endsWith('/preview.png')) {
+        return new Response('missing artifact detail', { status: 404 });
+      }
+      return new Response('internal failure details', { status: 500 });
+    },
+  });
+
+  try {
+    const postErr = await ctx.post({ storyId: 'story_alice_1' });
+    assert.equal(postErr.status, 502);
+    assert.equal(postErr.headers.get('cache-control'), 'private, no-store');
+    const postBody = await postErr.json();
+    assert.equal(postBody.error.includes('internal failure details'), false);
+
+    const videoErr = await ctx.get(
+      '?storyId=story_alice_1&workerJobId=job_alice_err1&stream=video',
+    );
+    assert.equal(videoErr.status, 502);
+    assert.equal(videoErr.headers.get('cache-control'), 'private, no-store');
+    const videoBody = await videoErr.json();
+    assert.equal(videoBody.error.includes('stack trace'), false);
+
+    const previewErr = await ctx.get(
+      '?storyId=story_alice_1&workerJobId=job_alice_err1&stream=preview',
+    );
+    assert.equal(previewErr.status, 404);
+    assert.equal(previewErr.headers.get('cache-control'), 'private, no-store');
   } finally {
     ctx.cleanup();
   }

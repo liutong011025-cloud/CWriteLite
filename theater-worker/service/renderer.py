@@ -2,33 +2,109 @@
 from __future__ import annotations
 
 import concurrent.futures
-import functools
 import http.server
 import json
+import mimetypes
 import pathlib
 import re
 import socketserver
 import subprocess
 import threading
+import urllib.parse
+from collections.abc import Sequence
 from typing import Any
 
 from PIL import Image, ImageDraw
 from playwright.sync_api import sync_playwright
 
-from .config import FFMPEG_BIN, FFPROBE_BIN, PREVIEWS_DIR, QUALITY_PRESETS, SERVICE_ROOT, load_style_catalog
+from .config import CACHE_DIR, ENGINE_DIR, FFMPEG_BIN, FFPROBE_BIN, PREVIEWS_DIR, QUALITY_PRESETS, SERVICE_ROOT, load_style_catalog
 
-
-class _QuietHandler(http.server.SimpleHTTPRequestHandler):
-    def log_message(self, format: str, *args: Any) -> None:
-        pass
+_MIME_OVERRIDES = {
+    ".html": "text/html; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".js": "application/javascript; charset=utf-8",
+    ".json": "application/json; charset=utf-8",
+    ".webp": "image/webp",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".svg": "image/svg+xml",
+}
 
 
 class _ThreadedHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
     daemon_threads = True
 
 
-def start_asset_server(root_dir: pathlib.Path = SERVICE_ROOT) -> tuple[_ThreadedHTTPServer, int]:
-    handler = functools.partial(_QuietHandler, directory=str(root_dir))
+def _make_restricted_asset_handler(
+    base_root: pathlib.Path,
+    allowed_roots: tuple[pathlib.Path, ...],
+) -> type[http.server.BaseHTTPRequestHandler]:
+    class _RestrictedAssetHandler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, format: str, *args: Any) -> None:
+            pass
+
+        def _resolve_target(self) -> pathlib.Path | None:
+            raw_path = urllib.parse.unquote(urllib.parse.urlsplit(self.path).path)
+            if "\x00" in raw_path or "\\" in raw_path:
+                self.send_error(403, "Forbidden")
+                return None
+            parts = [seg for seg in raw_path.split("/") if seg]
+            if not parts or any(seg in (".", "..") or seg.startswith(".") for seg in parts):
+                self.send_error(403, "Forbidden")
+                return None
+            try:
+                candidate = base_root.joinpath(*parts).resolve()
+            except OSError:
+                self.send_error(403, "Forbidden")
+                return None
+            if not any(candidate.is_relative_to(root) for root in allowed_roots):
+                self.send_error(403, "Forbidden")
+                return None
+            if not candidate.exists() or not candidate.is_file():
+                self.send_error(404, "Not Found")
+                return None
+            return candidate
+
+        def _serve(self, send_body: bool) -> None:
+            target = self._resolve_target()
+            if target is None:
+                return
+            ext = target.suffix.lower()
+            ctype = _MIME_OVERRIDES.get(ext) or mimetypes.guess_type(str(target))[0] or "application/octet-stream"
+            data = target.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            if send_body:
+                self.wfile.write(data)
+
+        def do_GET(self) -> None:
+            self._serve(send_body=True)
+
+        def do_HEAD(self) -> None:
+            self._serve(send_body=False)
+
+    return _RestrictedAssetHandler
+
+
+def start_asset_server(
+    root_dir: pathlib.Path = SERVICE_ROOT,
+    allowed_dirs: Sequence[pathlib.Path] | None = None,
+) -> tuple[_ThreadedHTTPServer, int]:
+    """Start a localhost-only asset server restricted strictly to explicit safe rendering directories."""
+    base_root = root_dir.resolve()
+    if allowed_dirs is None:
+        if base_root == SERVICE_ROOT.resolve():
+            roots = (ENGINE_DIR.resolve(), CACHE_DIR.resolve())
+        else:
+            roots = ((base_root / "engine").resolve(), (base_root / "cache").resolve())
+    else:
+        roots = tuple(pathlib.Path(d).resolve() for d in allowed_dirs)
+    handler = _make_restricted_asset_handler(base_root, roots)
     srv = _ThreadedHTTPServer(("127.0.0.1", 0), handler)
     port = srv.server_address[1]
     th = threading.Thread(target=srv.serve_forever, daemon=True)
@@ -219,7 +295,7 @@ def render_timeline_video(
     dur = float(tl["totalDuration"])
     tl_rel = str(timeline_path.resolve().relative_to(SERVICE_ROOT.resolve()))
 
-    srv, port = start_asset_server(SERVICE_ROOT)
+    srv, port = start_asset_server(SERVICE_ROOT, allowed_dirs=(ENGINE_DIR, CACHE_DIR, timeline_path.parent))
     try:
         # 1. Export 8-panel contact sheet stills
         stills_dir = output_mp4.parent / "_stills"
@@ -463,7 +539,7 @@ def render_style_gallery(
         },
     }
 
-    srv, port = start_asset_server(SERVICE_ROOT)
+    srv, port = start_asset_server(SERVICE_ROOT, allowed_dirs=(ENGINE_DIR, CACHE_DIR))
     per_style_paths: list[pathlib.Path] = []
     sheet_items: list[tuple[str, pathlib.Path]] = []
     try:
@@ -729,7 +805,7 @@ def render_shot_grammar_showcase(
         },
     ]
 
-    srv, port = start_asset_server(SERVICE_ROOT)
+    srv, port = start_asset_server(SERVICE_ROOT, allowed_dirs=(ENGINE_DIR, CACHE_DIR))
     per_shot_paths: list[pathlib.Path] = []
     sheet_items: list[tuple[str, pathlib.Path]] = []
     try:

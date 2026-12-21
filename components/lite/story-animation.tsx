@@ -121,6 +121,7 @@ function buildPanels(story: AnimatedStory, parts: StoryPart[]): StoryPanel[] {
   }
   const background = settings.at(-1)?.source || adventureTopic(story.canvas?.adventureTopic)?.background || fallbackBackground;
 
+  let dramaSceneCount = 0;
   const dramaPanels = (story.canvas?.drama?.scenes ?? []).flatMap((scene, index) => {
     const actors = (scene.actors ?? []).flatMap(a => cast.filter(c => c.id === a.characterId)).slice(0, 4);
     const description = scene.sceneDescription?.trim() || scene.settingDescription?.trim() || scene.notes?.trim();
@@ -128,17 +129,21 @@ function buildPanels(story: AnimatedStory, parts: StoryPart[]): StoryPanel[] {
       ...(description ? [{text: description, kind: 'action', characterId: ''}] : []),
       ...(scene.lines ?? []),
     ];
-    return lines.flatMap(line => {
+    const scenePanels = lines.flatMap(line => {
       const speaker = line.kind === 'action' ? undefined : cast.find(a => a.id === line.characterId);
       return captionsFor(line.text ?? '').map(caption => ({
         caption, speaker, voice: speaker ? cast.indexOf(speaker) + 1 : 0,
-        sceneNumber: index + 1, partIndex: index,
+        sceneNumber: 0, partIndex: index,
         background: imageSource(scene.backgroundImageUrl) || background,
         duration: Math.max(4700, 1600 + Array.from(caption).length * 75),
         cast: Array.from(new Set([...(speaker ? [speaker] : []), ...actors])).slice(0,4),
         props: [], moving: travelWords.test(caption),
       }));
     });
+    if (!scenePanels.length) return [];
+    dramaSceneCount += 1;
+    const sceneNumber = dramaSceneCount;
+    return scenePanels.map(p => ({ ...p, sceneNumber }));
   });
   if (dramaPanels.length) return dramaPanels;
   return parts.flatMap(({ index, text }, sceneIndex) => {
@@ -203,26 +208,38 @@ const actorPositions = [[50], [35, 65], [26, 50, 74], [17,39,61,83]];
 export default function StoryAnimation({ story, author = '', autoPlay = false }: { author?: string; story: AnimatedStory; autoPlay?: boolean }) {
   const parts = useMemo(() => storyParts(story), [story]);
   const raw = useMemo(() => buildPanels(story, parts), [story, parts]);
-  const [plan,setPlan]=useState<Direction[]>();
-  const [cloudEnabled,setCloudEnabled]=useState(true);
-  const [busy,setBusy]=useState(false);
-  const [notice,setNotice]=useState('');
-  const scenes=useMemo(()=>plan?raw.map((p,i)=>({...p,direction:plan[i]})):raw,[raw,plan]);
-  const clips=useMemo(()=>new Map<string,Promise<HTMLAudioElement|null>>(),[scenes]);
-  useEffect(()=>()=>{for(const item of clips.values()) void item.then(a=>{if(a){a.pause();URL.revokeObjectURL(a.src);}});},[clips]);
-  const cloud=useCallback((key:string)=>{
-    const p=scenes[Number(key.split(':')[1])-1];
-    if(!p) return Promise.resolve(null);
-    key=key.split(":")[1];
-    if(!clips.has(key)) clips.set(key,fetch('/api/story-theater/direct',{
-      method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(36000),
-      body:JSON.stringify({kind:'voice',text:p.caption,voice:p.voice||0,emotion:p.direction?.emotion||'neutral'})
-    }).then(async r=>{
-      if(!r.ok||!r.headers.get('content-type')?.startsWith('audio/')) throw Error();
-      return new Audio(URL.createObjectURL(await r.blob()));
-    }).catch(()=>{setNotice('Cloud voice unavailable. Using device narration.');return null;}));
-    return clips.get(key)!;
-  },[clips,scenes]);
+  const [plan, setPlan] = useState<Direction[] | null>(null);
+  const [cloudEnabled, setCloudEnabled] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  const scenes = useMemo(() => plan ? raw.map((p, i) => ({ ...p, direction: plan[i] })) : raw, [raw, plan]);
+  const totalScenes = useMemo(() => scenes.reduce((max, item) => Math.max(max, item.sceneNumber), 0), [scenes]);
+  const clips = useMemo(() => new Map<string, Promise<HTMLAudioElement | null>>(), [scenes]);
+  useEffect(() => () => { for (const item of clips.values()) void item.then(a => { if (a) { a.pause(); URL.revokeObjectURL(a.src); } }); }, [clips]);
+  const cloud = useCallback((key: string) => {
+    const p = scenes[Number(key.split(':')[1]) - 1];
+    if (!p) return Promise.resolve(null);
+    const clipKey = key.split(':')[1];
+    const existing = clips.get(clipKey);
+    if (existing) return existing;
+    const pending = fetch('/api/story-theater/direct', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(36000),
+      body: JSON.stringify({ kind: 'voice', text: p.caption, voice: p.voice || 0, emotion: p.direction?.emotion || 'neutral' }),
+    })
+      .then(async r => {
+        if (!r.ok || !r.headers.get('content-type')?.startsWith('audio/')) throw Error();
+        return new Audio(URL.createObjectURL(await r.blob()));
+      })
+      .catch(() => {
+        if (clips.get(clipKey) === pending) clips.delete(clipKey);
+        setNotice('Cloud voice unavailable. Using device narration.');
+        return null;
+      });
+    clips.set(clipKey, pending);
+    return pending;
+  }, [clips, scenes]);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const onReady = useCallback(() => setReady(true), []);
@@ -303,23 +320,52 @@ export default function StoryAnimation({ story, author = '', autoPlay = false }:
   useEffect(()=>{
     if(cloudEnabled && playing && readAloud && cursor<scenes.length) void cloud(round+':'+(cursor+1));
   },[cloudEnabled,playing,readAloud,cursor,round,cloud,scenes.length]);
-  async function direct(){
-    if(!plan && !window.confirm('AI Cinema sends story lines to DeepSeek for direction and to MiMo or fal for voice acting. Leave out private details. Restart with AI Cinema?')) return;
-    reset();setPlaying(false);setBusy(true);setNotice('');
-    if(plan) setPlan(undefined);
-    else {
-      try{
-        const res=await fetch('/api/story-theater/direct',{method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(38000),body:JSON.stringify({kind:'plan',lines:raw.map(p=>p.caption)})});
-        if(!res.ok) throw Error();
-        const rows=await res.json();
-        if(!Array.isArray(rows)||rows.length!==raw.length) throw Error();
-        setPlan(rows);
-      }catch{
-        setNotice('AI direction unavailable. Using standard scenes.');
-        setPlan([]);
-      }
+  async function direct() {
+    if (!plan && !window.confirm('AI Cinema sends story lines to DeepSeek for direction and to MiMo or fal for voice acting. Leave out private details. Restart with AI Cinema?')) return;
+    reset();
+    setPlaying(false);
+    setBusy(true);
+    setNotice('');
+    if (plan) {
+      setPlan(null);
+      reset();
+      setReady(false);
+      setFailed(false);
+      setBusy(false);
+      setReadAloud(true);
+      replay();
+      return;
     }
-    reset();setReady(false);setFailed(false);setBusy(false);setReadAloud(true);replay();
+    try {
+      const res = await fetch('/api/story-theater/direct', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(38000),
+        body: JSON.stringify({ kind: 'plan', lines: raw.map(p => p.caption) }),
+      });
+      if (!res.ok) throw Error();
+      const rows = await res.json();
+      if (!Array.isArray(rows) || rows.length !== raw.length) throw Error();
+      setPlan(rows);
+      setCloudEnabled(true);
+      reset();
+      setReady(false);
+      setFailed(false);
+      setBusy(false);
+      setReadAloud(true);
+      replay();
+    } catch {
+      setPlan(null);
+      setNotice('AI direction unavailable. Using standard scenes.');
+      setBusy(false);
+    }
+  }
+
+  function toggleCloudVoice() {
+    if (!cloudEnabled && !window.confirm('Expressive cloud narrator sends story lines to MiMo or fal for voice acting. Leave out private details. Enable cloud voice?')) return;
+    reset();
+    setCloudEnabled(v => !v);
+    setNotice('');
   }
 
   function togglePlayback() {
@@ -375,9 +421,9 @@ export default function StoryAnimation({ story, author = '', autoPlay = false }:
         Read aloud
       </button>
       <button type="button" aria-pressed={music} onClick={() => setMusic(value => !value)}>{music ? "Music on" : "Music off"}</button>
-      <span className="story-animation-count">{!ready ? 'Preparing...' : panel.bookend ? (cursor ? 'Credits' : 'Opening') : 'Scene ' + panel.sceneNumber + ' of ' + parts.length}</span>
+      <span className="story-animation-count">{!ready ? 'Preparing...' : panel.bookend ? (cursor ? 'Credits' : 'Opening') : 'Scene ' + panel.sceneNumber + ' of ' + totalScenes}</span>
     </div>
-    <div className="cinema-option"><button type="button" disabled={busy} onClick={direct} aria-pressed={!!plan}>{busy?'Directing scenes...':plan?'Standard direction':'AI Cinema · Smart Direction'}</button><button type="button" aria-pressed={cloudEnabled} onClick={()=>{reset();setCloudEnabled(v=>!v);setNotice('');}}>{cloudEnabled?'Voice: expressive narrator':'Voice: device'}</button><span role="status">{notice}</span></div>
+    <div className="cinema-option"><button type="button" disabled={busy} onClick={direct} aria-pressed={!!plan}>{busy?'Directing scenes...':plan?'Standard direction':'AI Cinema · Smart Direction'}</button><button type="button" aria-pressed={cloudEnabled} onClick={toggleCloudVoice}>{cloudEnabled?'Voice: expressive narrator':'Voice: device'}</button><span role="status">{notice}</span></div>
     {readAloud && narrationPhase === 'needs-play' && <p className="story-animation-audio-status" role="status">Press Play to hear the story.</p>}
     {readAloud && narrationPhase === 'unavailable' && <p className="story-animation-audio-status" role="status">Read aloud is unavailable on this device. You can follow the captions.</p>}
   </div>;

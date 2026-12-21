@@ -6,43 +6,215 @@ edge cream decontamination, detached speck cleanup, and tight foot cropping.
 from __future__ import annotations
 
 import hashlib
+import ipaddress
+import os
 import pathlib
+import socket
+import urllib.parse
 import urllib.request
 from collections import deque
+from typing import Any
 
 import numpy as np
 from PIL import Image
 
-from .config import CACHE_DIR, SERVICE_ROOT, ensure_runtime_dirs
+from .config import ASSETS_DIR, CACHE_DIR, SERVICE_ROOT, ensure_runtime_dirs
+
+MAX_IMAGE_DOWNLOAD_BYTES = 15 * 1024 * 1024  # 15 MiB
+DEFAULT_ALLOWED_MEDIA_HOSTS: tuple[str, ...] = (
+    "fal.media",
+    "fal.ai",
+    "volces.com",
+    "volccdn.com",
+    "bytecdn.cn",
+)
+_CGNAT_NETWORK = ipaddress.ip_network("100.64.0.0/10")
 
 
-def download_cached_image(url: str, allow_missing: bool = False) -> pathlib.Path | None:
-    """Download a remote image once and cache it by URL SHA-256."""
-    ensure_runtime_dirs()
-    if not url:
-        return None
-    # Support already-local file paths inside SERVICE_ROOT
-    p_local = pathlib.Path(url)
-    if p_local.exists():
-        return p_local
-    p_rel = SERVICE_ROOT / url.lstrip("/")
-    if p_rel.exists():
-        return p_rel
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Block all automatic HTTP redirects so redirect hops cannot bypass SSRF checks."""
 
-    key = hashlib.sha256(url.encode("utf-8")).hexdigest()[:24]
-    ext = pathlib.Path(url.split("?")[0]).suffix.lower()
-    if ext not in (".png", ".webp", ".jpg", ".jpeg"):
-        ext = ".webp"
-    dest = CACHE_DIR / "downloads" / f"{key}{ext}"
-    if dest.exists() and dest.stat().st_size > 0:
-        return dest
+    def redirect_request(self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str) -> Any:
+        raise ValueError(f"HTTP redirects are not allowed for image downloads (status {code})")
 
+
+def _normalize_allowed_host(raw: str) -> str:
+    host = raw.strip().lower().strip(".")
+    if not host or any(ch.isspace() for ch in host):
+        return ""
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "CWriteTheaterWorker/1.0"})
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            if resp.status != 200:
-                raise RuntimeError(f"HTTP {resp.status} downloading {url}")
-            data = resp.read()
+        ipaddress.ip_address(host)
+        return ""
+    except ValueError:
+        return host
+
+
+def get_allowed_media_hosts() -> tuple[str, ...]:
+    """Build the trusted media host allowlist from defaults, VIDEO_MEDIA_HOSTS, and APP_BASE_URL."""
+    hosts: list[str] = list(DEFAULT_ALLOWED_MEDIA_HOSTS)
+    for entry in os.environ.get("VIDEO_MEDIA_HOSTS", "").split(","):
+        normalized = _normalize_allowed_host(entry)
+        if normalized and normalized not in hosts:
+            hosts.append(normalized)
+    app_base = os.environ.get("APP_BASE_URL", "").strip()
+    if app_base:
+        parsed_base = urllib.parse.urlsplit(app_base)
+        if parsed_base.scheme.lower() == "https" and parsed_base.hostname:
+            normalized = _normalize_allowed_host(parsed_base.hostname)
+            if normalized and normalized not in hosts:
+                hosts.append(normalized)
+    return tuple(hosts)
+
+
+def _is_public_ip(ip_str: str) -> bool:
+    try:
+        ip = ipaddress.ip_address(ip_str.split("%", 1)[0])
+    except ValueError:
+        return False
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+    if isinstance(ip, ipaddress.IPv4Address) and ip in _CGNAT_NETWORK:
+        return False
+    if (
+        ip.is_private
+        or ip.is_loopback
+        or ip.is_link_local
+        or ip.is_multicast
+        or ip.is_reserved
+        or ip.is_unspecified
+        or not ip.is_global
+    ):
+        return False
+    return True
+
+
+def _resolve_safe_local_asset(raw: str) -> pathlib.Path | None:
+    """Allow only relative paths strictly contained inside the bundled ASSETS_DIR."""
+    if not raw or "://" in raw or raw.startswith(("file:", "data:", "/", "\\", "~")) or "\x00" in raw:
+        return None
+    normalized = raw.replace("\\", "/")
+    pure = pathlib.PurePosixPath(normalized)
+    if pure.is_absolute() or any(part in ("..", "") or part.startswith(".") for part in pure.parts):
+        return None
+    safe_root = ASSETS_DIR.resolve()
+    for candidate in (SERVICE_ROOT / normalized, ASSETS_DIR / normalized):
+        try:
+            resolved = candidate.resolve(strict=True)
+        except OSError:
+            continue
+        if resolved.is_relative_to(safe_root) and resolved.is_file():
+            return resolved
+    return None
+
+
+def validate_remote_image_url(url: str) -> str:
+    """Validate HTTPS scheme, host allowlist, and public-only DNS resolution."""
+    if not url or any(ord(ch) < 32 or ord(ch) == 127 for ch in url):
+        raise ValueError("Invalid image URL.")
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme.lower() != "https":
+        raise ValueError(f"Only https:// image URLs are allowed (got scheme '{parsed.scheme}').")
+    if parsed.username or parsed.password:
+        raise ValueError("Credentials in image URLs are not allowed.")
+    raw_host = (parsed.hostname or "").lower()
+    if not raw_host or raw_host.endswith("."):
+        raise ValueError("Image URL is missing a valid hostname.")
+    if raw_host in ("localhost",) or raw_host.endswith((".localhost", ".local", ".internal")):
+        raise ValueError(f"Image host '{raw_host}' is not allowed.")
+    try:
+        ipaddress.ip_address(raw_host)
+        raise ValueError("Direct IP address image URLs are not allowed.")
+    except ValueError as exc:
+        if "Direct IP address" in str(exc):
+            raise
+
+    allowed_hosts = get_allowed_media_hosts()
+    if not any(raw_host == h or raw_host.endswith("." + h) for h in allowed_hosts):
+        raise ValueError(f"Image host '{raw_host}' is not in the allowed media hosts list.")
+
+    port = parsed.port or 443
+    try:
+        addrinfos = socket.getaddrinfo(raw_host, port, type=socket.SOCK_STREAM)
+    except OSError as exc:
+        raise ValueError(f"Failed to resolve image host '{raw_host}': {exc}") from exc
+    if not addrinfos:
+        raise ValueError(f"Image host '{raw_host}' returned no DNS records.")
+    for info in addrinfos:
+        ip_str = str(info[4][0])
+        if not _is_public_ip(ip_str):
+            raise ValueError(f"Image host '{raw_host}' resolved to disallowed IP address '{ip_str}'.")
+    return url
+
+
+def _build_safe_opener() -> urllib.request.OpenerDirector:
+    opener = urllib.request.OpenerDirector()
+    opener.add_handler(urllib.request.HTTPSHandler())
+    opener.add_handler(urllib.request.HTTPDefaultErrorHandler())
+    opener.add_handler(_NoRedirectHandler())
+    return opener
+
+
+def _read_bounded_response(resp: Any, max_bytes: int = MAX_IMAGE_DOWNLOAD_BYTES) -> bytes:
+    headers = getattr(resp, "headers", None)
+    if headers is not None:
+        raw_cl = headers.get("Content-Length")
+        if raw_cl is not None:
+            try:
+                content_length = int(raw_cl)
+            except (TypeError, ValueError):
+                content_length = None
+            if content_length is not None and content_length > max_bytes:
+                raise ValueError(f"Remote image exceeds maximum allowed size ({max_bytes} bytes).")
+
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = resp.read(65536)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            raise ValueError(f"Remote image exceeds maximum allowed size ({max_bytes} bytes).")
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+def download_cached_image(
+    url: str,
+    allow_missing: bool = False,
+    max_bytes: int = MAX_IMAGE_DOWNLOAD_BYTES,
+) -> pathlib.Path | None:
+    """Download a validated remote image once (with SSRF/size guards) and cache it by URL SHA-256."""
+    ensure_runtime_dirs()
+    if not url or not isinstance(url, str):
+        return None
+    raw = url.strip()
+    if not raw:
+        return None
+
+    tmp: pathlib.Path | None = None
+    try:
+        local_safe = _resolve_safe_local_asset(raw)
+        if local_safe is not None:
+            return local_safe
+
+        safe_url = validate_remote_image_url(raw)
+        key = hashlib.sha256(safe_url.encode("utf-8")).hexdigest()[:24]
+        ext = pathlib.Path(urllib.parse.urlsplit(safe_url).path).suffix.lower()
+        if ext not in (".png", ".webp", ".jpg", ".jpeg"):
+            ext = ".webp"
+        dest = CACHE_DIR / "downloads" / f"{key}{ext}"
+        if dest.exists() and dest.stat().st_size > 0:
+            return dest
+
+        req = urllib.request.Request(safe_url, headers={"User-Agent": "CWriteTheaterWorker/1.0"})
+        opener = _build_safe_opener()
+        with opener.open(req, timeout=30) as resp:
+            status = getattr(resp, "status", 200)
+            if status != 200:
+                raise RuntimeError(f"HTTP {status} downloading image")
+            data = _read_bounded_response(resp, max_bytes=max_bytes)
+
         tmp = dest.with_suffix(".tmp")
         tmp.write_bytes(data)
         with Image.open(tmp) as im:
@@ -50,6 +222,8 @@ def download_cached_image(url: str, allow_missing: bool = False) -> pathlib.Path
         tmp.replace(dest)
         return dest
     except Exception:
+        if tmp is not None:
+            tmp.unlink(missing_ok=True)
         if allow_missing:
             return None
         raise

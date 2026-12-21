@@ -132,18 +132,18 @@ export async function POST(request: Request) {
       body: JSON.stringify(payload),
     });
   } catch (error) {
-    const detail = error instanceof Error ? error.message : 'Connection failed';
+    console.error('Story Theater worker submit failed', error instanceof Error ? error.message : 'error');
     return NextResponse.json(
-      { error: `Unable to reach Story Theater worker: ${detail}` },
-      { status: 502 },
+      { error: 'Unable to reach Story Theater worker.' },
+      { status: 502, headers: { 'Cache-Control': 'private, no-store' } },
     );
   }
 
   if (!workerResp.ok) {
-    const errText = await workerResp.text().catch(() => '');
+    console.error('Story Theater worker rejected job', workerResp.status);
     return NextResponse.json(
-      { error: `Story Theater worker error (${workerResp.status}): ${errText.slice(0, 500)}` },
-      { status: 502 },
+      { error: 'Story Theater worker could not start this film.' },
+      { status: 502, headers: { 'Cache-Control': 'private, no-store' } },
     );
   }
 
@@ -322,17 +322,44 @@ export async function GET(request: Request) {
         headers: range ? { Range: range } : undefined,
       });
     } catch (error) {
-      const detail = error instanceof Error ? error.message : 'Connection failed';
+      console.error('Story Theater video stream failed', error instanceof Error ? error.message : 'error');
       return NextResponse.json(
-        { error: `Unable to stream Story Theater video: ${detail}` },
-        { status: 502 },
+        { error: 'Unable to stream Story Theater video.' },
+        { status: 502, headers: { 'Cache-Control': 'private, no-store' } },
+      );
+    }
+
+    if (upstream.status === 416) {
+      const headers: Record<string, string> = {
+        'Cache-Control': 'private, no-store',
+        'X-Content-Type-Options': 'nosniff',
+      };
+      const contentRange = upstream.headers.get('Content-Range');
+      if (contentRange) {
+        headers['Content-Range'] = contentRange;
+      }
+      return new NextResponse(null, { status: 416, headers });
+    }
+
+    if (!upstream.ok) {
+      const status = upstream.status === 404 || upstream.status === 409 ? upstream.status : 502;
+      const message =
+        status === 404
+          ? 'Story Theater video not found.'
+          : status === 409
+            ? 'Story Theater video is not ready yet.'
+            : 'Unable to stream Story Theater video.';
+      return NextResponse.json(
+        { error: message },
+        { status, headers: { 'Cache-Control': 'private, no-store' } },
       );
     }
 
     const headers: Record<string, string> = {
-      'Content-Type': upstream.headers.get('Content-Type') || 'video/mp4',
+      'Content-Type': 'video/mp4',
       'Accept-Ranges': 'bytes',
       'Cache-Control': 'private, max-age=3600',
+      'X-Content-Type-Options': 'nosniff',
     };
     const contentLength = upstream.headers.get('Content-Length');
     if (contentLength) {
@@ -353,16 +380,31 @@ export async function GET(request: Request) {
     try {
       upstream = await fetchTheaterWorker(`/jobs/${encodeURIComponent(workerJobId)}/preview.png`);
     } catch (error) {
-      const detail = error instanceof Error ? error.message : 'Connection failed';
+      console.error('Story Theater preview fetch failed', error instanceof Error ? error.message : 'error');
       return NextResponse.json(
-        { error: `Unable to fetch Story Theater preview: ${detail}` },
-        { status: 502 },
+        { error: 'Unable to fetch Story Theater preview.' },
+        { status: 502, headers: { 'Cache-Control': 'private, no-store' } },
+      );
+    }
+
+    if (!upstream.ok) {
+      const status = upstream.status === 404 || upstream.status === 409 ? upstream.status : 502;
+      const message =
+        status === 404
+          ? 'Story Theater preview not found.'
+          : status === 409
+            ? 'Story Theater preview is not ready yet.'
+            : 'Unable to fetch Story Theater preview.';
+      return NextResponse.json(
+        { error: message },
+        { status, headers: { 'Cache-Control': 'private, no-store' } },
       );
     }
 
     const headers: Record<string, string> = {
-      'Content-Type': upstream.headers.get('Content-Type') || 'image/png',
+      'Content-Type': 'image/png',
       'Cache-Control': 'private, max-age=3600',
+      'X-Content-Type-Options': 'nosniff',
     };
     const contentLength = upstream.headers.get('Content-Length');
     if (contentLength) {
@@ -378,17 +420,18 @@ export async function GET(request: Request) {
   try {
     pollResp = await fetchTheaterWorker(`/jobs/${encodeURIComponent(workerJobId)}`);
   } catch (error) {
-    const detail = error instanceof Error ? error.message : 'Connection failed';
+    console.error('Story Theater poll failed', error instanceof Error ? error.message : 'error');
     return NextResponse.json(
-      { error: `Unable to poll Story Theater worker: ${detail}` },
-      { status: 502 },
+      { error: 'Unable to poll Story Theater worker.' },
+      { status: 502, headers: { 'Cache-Control': 'private, no-store' } },
     );
   }
 
   if (!pollResp.ok) {
+    const status = pollResp.status === 404 ? 404 : 502;
     return NextResponse.json(
       { error: 'Unable to fetch worker job status.' },
-      { status: pollResp.status },
+      { status, headers: { 'Cache-Control': 'private, no-store' } },
     );
   }
 
