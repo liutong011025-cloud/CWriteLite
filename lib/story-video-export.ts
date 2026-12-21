@@ -315,15 +315,20 @@ async function recordTimelineAtResolution(params: {
   });
 
   try {
+    if (signal?.aborted) throw new DOMException('Export cancelled.', 'AbortError');
     recorder.start(250);
     const totalSec = Math.max(1, timeline.totalDuration);
     const startWall = performance.now();
     const frameIntervalMs = 1000 / fps;
 
-    await new Promise<void>((resolve, reject) => {
+    const recording = new Promise<void>((resolve, reject) => {
       let timerId: number | undefined;
-      const onAbort = () => {
+      const finish = () => {
         if (timerId !== undefined) window.clearTimeout(timerId);
+        signal?.removeEventListener('abort', onAbort);
+      };
+      const onAbort = () => {
+        finish();
         if (recorder.state !== 'inactive') {
           try {
             recorder.stop();
@@ -334,18 +339,24 @@ async function recordTimelineAtResolution(params: {
         reject(new DOMException('Export cancelled.', 'AbortError'));
       };
       signal?.addEventListener('abort', onAbort, { once: true });
+      stopped.then(finish, finish);
 
       const tick = () => {
-        if (signal?.aborted) return;
+        if (signal?.aborted) return onAbort();
         const elapsedSec = (performance.now() - startWall) / 1000;
         const clampedSec = Math.min(totalSec, elapsedSec);
-        drawFrame(ctx, timeline, clampedSec, assets, { width: profile.width, height: profile.height });
-
-        const pct = Math.min(99, Math.max(10, Math.round(10 + (clampedSec / totalSec) * 89)));
-        onProgress?.(pct, `Recording ${resolution} ${format.label}… ${pct}%`);
+        try {
+          drawFrame(ctx, timeline, clampedSec, assets, { width: profile.width, height: profile.height });
+          const pct = Math.min(99, Math.max(10, Math.round(10 + (clampedSec / totalSec) * 89)));
+          onProgress?.(pct, `Recording ${resolution} ${format.label}… ${pct}%`);
+        } catch (error) {
+          finish();
+          reject(error);
+          return;
+        }
 
         if (elapsedSec >= totalSec) {
-          signal?.removeEventListener('abort', onAbort);
+          finish();
           resolve();
           return;
         }
@@ -354,6 +365,7 @@ async function recordTimelineAtResolution(params: {
 
       tick();
     });
+    await Promise.race([recording, stopped]);
 
     if (recorder.state !== 'inactive') {
       recorder.stop();

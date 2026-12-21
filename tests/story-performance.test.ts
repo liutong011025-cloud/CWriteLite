@@ -579,8 +579,8 @@ test('Phase 1 v3 catalog registers all 6 1080p WebP locations + all 8 legacy sce
   const legacyIds = ['rainforest', 'wetlands', 'ocean', 'space', 'polar', 'winter', 'museum', 'farm'];
 
   assert.equal(PERFORMANCE_SCHEMA_VERSION, 3);
-  assert.equal(SCENE_CATALOG_VERSION, 'v3-phase1');
-  assert.equal(SCENE_CATALOG_V3.length, phase1Outdoor.length + phase1Indoor.length + legacyIds.length);
+  assert.equal(SCENE_CATALOG_VERSION, 'v3-phase2');
+  assert.equal(SCENE_CATALOG_V3.length, 18 + legacyIds.length);
 
   for (const id of phase1Outdoor) {
     const entry = getSceneCatalogEntryById(id);
