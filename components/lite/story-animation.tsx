@@ -528,10 +528,11 @@ export default function StoryAnimation({
             : result.voiceTrackSource === 'mixed'
               ? ' with mixed voice'
               : '';
+      const resNote = result.fellBackTo720p ? ' (720p fallback)' : ` (${result.resolution})`;
       setNotice(
         result.format.extension === 'mp4'
-          ? `Downloaded ${result.filename}${voiceNote}`
-          : `Downloaded ${result.filename}${voiceNote} (WebM fallback used by this browser).`,
+          ? `Downloaded ${result.filename}${resNote}${voiceNote}`
+          : `Downloaded ${result.filename}${resNote}${voiceNote} (WebM fallback used by this browser).`,
       );
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') {

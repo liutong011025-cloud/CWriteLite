@@ -200,8 +200,26 @@ test('POST plan claims before billing, sends rich structured context, persists A
       return JSON.stringify({
         audioMood: 'playful',
         scenes: [
-          { sceneId: 'scene-0', transition: 'fade', lighting: 'warm_sunlight', audioMood: 'playful', background: '/adventure/scene-rainforest.webp' },
-          { sceneId: 'scene-1', transition: 'iris', lighting: 'magical_glow', audioMood: 'triumphant', background: '/adventure/scene-wetlands.webp' },
+          {
+            sceneId: 'scene-0',
+            locationId: 'enchanted-forest',
+            timeOfDay: 'sunset',
+            weather: 'clear',
+            lighting: 'warm_sunlight',
+            transition: 'fade',
+            audioMood: 'playful',
+            accents: ['autumn_leaves'],
+          },
+          {
+            sceneId: 'scene-1',
+            locationId: 'cozy-classroom',
+            timeOfDay: 'night',
+            weather: 'rain',
+            lighting: 'magical_glow',
+            transition: 'iris',
+            audioMood: 'triumphant',
+            accents: [],
+          },
         ],
         cues: [
           { emotion: 'happy', motion: 'enter_walk', zoom: 1.04, cameraShot: 'wide', cameraFocusActorId: null, cameraShake: 'none', lighting: 'warm_sunlight', sfx: 'whoosh', reactions: [] },
@@ -218,8 +236,16 @@ test('POST plan claims before billing, sends rich structured context, persists A
   assert.equal(firstBody.status, 'ready');
   assert.equal(firstBody.version, storyPerformance.PERFORMANCE_SCHEMA_VERSION);
   assert.equal(firstBody.timeline.source, 'ai');
+  assert.equal(firstBody.timeline.catalogVersion, storyPerformance.SCENE_CATALOG_VERSION);
   assert.equal(firstBody.timeline.subtitleMode, 'auto_smart');
   assert.equal(firstBody.timeline.audioMood, 'playful');
+  assert.equal(firstBody.timeline.scenes[0].locationId, 'enchanted-forest');
+  assert.equal(firstBody.timeline.scenes[0].bg, '/scenes/v3/enchanted-forest/sunset.webp');
+  assert.deepEqual(firstBody.timeline.scenes[0].accents, ['autumn_leaves']);
+  assert.equal(firstBody.timeline.scenes[1].locationId, 'cozy-classroom');
+  assert.equal(firstBody.timeline.scenes[1].realm, 'indoor');
+  assert.equal(firstBody.timeline.scenes[1].weather, 'rain');
+  assert.ok(firstBody.timeline.scenes[1].windowMask?.windowRect);
   assert.equal(firstBody.timeline.scenes[1].transition, 'iris');
   assert.equal(firstBody.timeline.cues[1].cameraShot, 'closeup');
   assert.equal(firstBody.timeline.cues[1].sfx, 'sparkle');
@@ -229,11 +255,13 @@ test('POST plan claims before billing, sends rich structured context, persists A
   assert.equal(ctx.performances()[0].status, 'ready');
   assert.equal(ctx.performances()[0].claimToken, null);
 
-  // Verify richer structured payload was sent to LLM
+  // Verify Stage-1 Top-4 locationCandidates + structured payload were sent to LLM
   assert.ok(capturedPrompt?.messages?.[1]?.content);
   const sentPayload = JSON.parse(capturedPrompt.messages[1].content);
-  assert.ok(Array.isArray(sentPayload.scenicCatalog) && sentPayload.scenicCatalog.length >= 7);
+  assert.ok(Array.isArray(sentPayload.scenicCatalog) && sentPayload.scenicCatalog.length >= 14);
   assert.ok(Array.isArray(sentPayload.scenes) && sentPayload.scenes.length === 2);
+  assert.equal(sentPayload.scenes[0].locationCandidates.length, 4);
+  assert.equal(sentPayload.scenes[1].locationCandidates.length, 4);
   assert.ok(Array.isArray(sentPayload.characters) && sentPayload.characters.length === 2);
   assert.ok(Array.isArray(sentPayload.cues) && sentPayload.cues.length === 3);
 
