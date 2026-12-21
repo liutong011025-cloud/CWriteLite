@@ -17,6 +17,7 @@ import PageGuide from '@/components/lite/page-guide';
 import PageTransition from '@/components/lite/page-transition';
 import DeckCoach from '@/components/lite/deck-coach';
 import { characterDeck, packCardKey } from '@/lib/character-library';
+import { applySavedCharacterToDraft } from '@/lib/character-flows';
 import StoryCanvasPage, { CanvasView } from '@/components/lite/story-canvas';
 import { Mountain, WritingPage, FinishPage } from '@/components/lite/writing';
 import {isDrama,writingType} from '@/lib/drama';
@@ -262,13 +263,13 @@ export default function Page() {
     async function toStage(stage: Screen, propagateError = false) { if (!latest.current)
         return; try { await changePage('Saving and opening your page…',async()=>{const s = { ...latest.current!, stage }; update(s); await flush(); setScreen(stage);}); } catch (error) { if(propagateError)throw error; /* Keep editing when the save could not finish. */ } }
     function toggle(id: string) { const card=characters.find(c=>c.id===id); const aliases=card?characters.filter(c=>packCardKey(c)===packCardKey(card)).map(c=>c.id):[id]; const remaining=chosen.filter(x=>!aliases.includes(x)); const ids = chosen.includes(id) ? remaining : [...remaining, id]; setChosen(ids); if (story && story.status !== 'published') {
-        update({ ...story, characterIds: ids, characterSnapshots: ids.map(x => story.characterSnapshots.find(c => c.id === x) || characters.find(c => c.id === x)!).filter(Boolean) });
+        update({ ...story, characterIds: ids, characterSnapshots: ids.map(x => characters.find(c => c.id === x) || story.characterSnapshots.find(c => c.id === x)!).filter(Boolean) });
     } }
     function confirmPack(){
         const ids=packChosen.filter(id=>characters.some(c=>c.id===id)||latest.current?.characterSnapshots.some(c=>c.id===id));
         setChosen(ids);
         const current=latest.current;
-        if(current&&current.status!=='published')update({...current,characterIds:ids,characterSnapshots:ids.map(id=>current.characterSnapshots.find(c=>c.id===id)||characters.find(c=>c.id===id)!).filter(Boolean)});
+        if(current&&current.status!=='published')update({...current,characterIds:ids,characterSnapshots:ids.map(id=>characters.find(c=>c.id===id)||current.characterSnapshots.find(c=>c.id===id)!).filter(Boolean)});
         setPack(false);
     }
     function togglePack(id:string){
@@ -281,7 +282,7 @@ export default function Page() {
             const r = await api('/api/data', { action: 'newStory', pin: chapter.currentPin, chapterIndex: mapState.activeChapterIndex });
             s = r.story;
         }
-        const snapshots = characterDeck(chosen.map(id => s!.characterSnapshots.find(c => c.id === id) || characters.find(c => c.id === id)!).filter(Boolean));
+        const snapshots = characterDeck(chosen.map(id => (s!.status !== 'published' ? characters.find(c => c.id === id) || s!.characterSnapshots.find(c => c.id === id) : s!.characterSnapshots.find(c => c.id === id) || characters.find(c => c.id === id))!).filter(Boolean));
         const castIds = snapshots.map(c=>c.id);
         const old = s!.canvas;
         const nodes = old.nodes.filter(n=>n.type!=='character'||castIds.includes(n.characterId||''));
@@ -298,7 +299,52 @@ export default function Page() {
     catch (e) {
         toast.error((e as Error).message);
     } }
-    async function savedCharacter(c: Character) { setCharacters(cs => [c, ...cs.filter(x => x.id !== c.id)]); setDetail(c); setScreen('detail'); setEditing(undefined); toast.success(`${c.name} is saved in your character deck.`); }
+    async function handleStudioSaved(c: Character) {
+        const isEditingCharacter = Boolean(editing?.id);
+        const studioContext = studioReturn !== 'characters' && latest.current && isDrama(latest.current) ? 'drama' : 'story';
+        setCharacters(cs => [c, ...cs.filter(x => x.id !== c.id)]);
+
+        if (isEditingCharacter) {
+            setDetail(c);
+            const current = latest.current;
+            const draftResult = applySavedCharacterToDraft(current, c, { mode: 'edit', context: studioContext });
+            if (draftResult.changed && draftResult.story) {
+                update(draftResult.story);
+                await flush();
+            }
+            setEditing(undefined);
+            setScreen('detail');
+            toast.success(draftResult.notice);
+            return;
+        }
+
+        if (studioContext === 'drama') {
+            const current = latest.current;
+            const draftResult = applySavedCharacterToDraft(current, c, { mode: 'create', context: 'drama' });
+            if (draftResult.changed && draftResult.story) {
+                update(draftResult.story);
+                await flush();
+            }
+            setEditing(undefined);
+            setScreen(studioReturn);
+            if (draftResult.autoPlacedOnStage) toast.success(draftResult.notice);
+            else toast.info(draftResult.notice);
+            return;
+        }
+
+        // Story create flow: skip redundant My Character Card interstitial, auto-select, return to characters.
+        const nextIds = chosen.includes(c.id) ? chosen : [...chosen, c.id];
+        setChosen(nextIds);
+        const current = latest.current;
+        const draftResult = applySavedCharacterToDraft(current, c, { mode: 'create', context: 'story' });
+        if (draftResult.changed && draftResult.story) {
+            update(draftResult.story);
+            await flush();
+        }
+        setEditing(undefined);
+        setScreen('characters');
+        toast.success(draftResult.notice);
+    }
     const resume = stories.find(s => s.status === 'draft' && s.chapterIndex === mapState.activeChapterIndex);
     async function renameDramaTitle(title: string) {
         await changePage('Updating your drama title…',async()=>{
@@ -400,7 +446,7 @@ export default function Page() {
       <span>{user.username}</span>
       <button type="button" className="icon-button" onClick={logout} aria-label="Log out"><LogOut size={16}/></button>
     </>;
-    const screenTitles: Partial<Record<Screen, string>> = { 'library-map': 'My Writing Map', map: 'Writing Adventure', explore: 'CWrite Inspiration House', characters: 'Start a New Story', studio: 'Create a New Character', detail: 'My Character Card', canvas: 'Story Canvas', mountain: 'Your Story Mountain', write: 'Time to Write Your Story', finish: 'My Finished Story', stories: 'My Writing Board', pack: 'Character Card Pack', visits: 'Visit a Friend’s Farm', teacher: 'Teacher’s Word Collection','drama-scenes':'Set the scene','drama-write':'Write your scene','drama-finish':'My Finished Drama' };
+    const screenTitles: Partial<Record<Screen, string>> = { 'library-map': 'My Writing Map', map: 'Writing Adventure', explore: 'CWrite Inspiration House', characters: 'Start a New Story', studio: editing ? 'Edit Character' : 'Create a New Character', detail: 'My Character Card', canvas: 'Story Canvas', mountain: 'Your Story Mountain', write: 'Time to Write Your Story', finish: 'My Finished Story', stories: 'My Writing Board', pack: 'Character Card Pack', visits: 'Visit a Friend’s Farm', teacher: 'Teacher’s Word Collection','drama-scenes':'Set the scene','drama-write':'Write your scene','drama-finish':'My Finished Drama' };
     return <><main data-stage={screen} data-student-destinations={navSection || undefined} className={legacy ? 'legacy-stage' : 'lite-stage'} aria-busy={Boolean(pageTransition)} inert={Boolean(pageTransition)}>
       {legacy && navSection && screen !== 'idea-playground' && <StorySiteHeader className="site-destination-header student-destination-header"
         onHome={() => void go('home')} actions={accountActions}>
@@ -423,7 +469,7 @@ export default function Page() {
   </StorySiteHeader>
   <div className="story-shell-body"><div className="story-content"><ScreenBoundary key={screen+"-"+story?.id}>
  {screen === 'characters' && <><WoodTitle>Who will be in your story?</WoodTitle><div className="character-deck-layout"><aside className="deck-pack-corner"><p>Open to see characters<br/>you created before.</p><IdeaPackButton onClick={() => { setPackChosen(chosen);setPack(true); void event('idea_pack_opened', {}); }}/></aside><div className="character-deck"><div className="deck-grid">{storyDeck.map(c => <div className="deck-item" key={c.id}><CharacterPackCard character={c} selected={chosen.includes(c.id)} onClick={() => toggle(c.id)} onDelete={characters.some(card=>card.id===c.id)?()=>setConfirmDelete(c):undefined}/><button className="card-detail-link" onClick={() => { setDetail(c); setScreen('detail'); }}>View card</button></div>)}<button className="new-character-card" onClick={() => { setStudioReturn('characters'); setEditing(undefined); setScreen('studio'); }}><Plus size={48}/><b>Create a New<br />Character</b></button>{!storyDeck.length && <div className="deck-empty"><span>✦</span><h2>Who joins this story?</h2><p>Open your pack or create a character.</p></div>}</div></div></div><div className="deck-bottom"><DeckCoach story={story} cast={deck.filter(c=>chosen.includes(c.id))}/><button className="purple-button" disabled={!chosen.length} onClick={startCanvas}>{chosen.length ? `Continue to Story Canvas (${chosen.length})` : 'Choose a character'}<ChevronRight size={18}/></button></div></>}
- {screen === 'studio' && <CharacterStudio initial={editing} onSaved={async c => { if(studioReturn!=='characters'&&latest.current&&isDrama(latest.current)){setCharacters(cs=>[c,...cs.filter(x=>x.id!==c.id)]);const s=latest.current;update({...s,characterIds:[...new Set([...s.characterIds,c.id])],characterSnapshots:[...s.characterSnapshots.filter(x=>x.id!==c.id),c]});await flush();setEditing(undefined);setScreen(studioReturn);toast.success(`${c.name} is ready for your drama.`);return;} await savedCharacter(c); if (!chosen.includes(c.id)) { const ids = [...chosen, c.id]; setChosen(ids); if (story && story.status !== 'published') update({ ...story, characterIds: ids, characterSnapshots: [...story.characterSnapshots.filter(x => ids.includes(x.id)), c] }); } }} onCancel={() => setScreen(studioReturn)}/>}
+ {screen === 'studio' && <CharacterStudio initial={editing} context={studioReturn !== 'characters' && Boolean(story && isDrama(story)) ? 'drama' : 'story'} existingNames={(studioReturn !== 'characters' && story && isDrama(story) ? story.characterSnapshots : storyDeck).filter(c => c.id !== editing?.id).map(c => c.name)} onSaved={handleStudioSaved} onCancel={() => { const target = editing ? 'detail' : studioReturn; setEditing(undefined); setScreen(target); }}/>}
  {screen === 'detail' && detail && <><div className="character-detail"><div className="detail-portrait"><PortraitCard character={detail}/></div><section className="cream-panel character-facts"><header><h2>{detail.name}</h2>{characters.some(c=>c.id===detail.id)&&<div><button className="icon-button" aria-label="Edit character" onClick={() => { setEditing(detail); setScreen('studio'); }}><Pencil size={18}/></button><button className="icon-button" aria-label="Delete character" onClick={() => setConfirmDelete(detail)}><Trash2 size={18}/></button></div>}</header><dl>{[['Character type', detail.species], ['Age', detail.age], ['Appearance', detail.appearance], ['Traits', detail.traits], ['Background / Role', detail.background], ['Strength', detail.strength], ['Challenge', detail.challenge]].filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl><div className="character-story-list"><h3>Appeared in {stories.filter(s => s.characterIds.includes(detail.id)).length === 1 ? '1 piece of writing' : `${stories.filter(s => s.characterIds.includes(detail.id)).length} pieces of writing`}</h3>{stories.filter(s => s.characterIds.includes(detail.id)).map(s => <button onClick={() => openStory(s)} key={s.id}><BookOpen size={18}/>{s.title}<ChevronRight size={16}/></button>)}{!stories.some(s => s.characterIds.includes(detail.id)) && <p>A new adventure is waiting.</p>}</div><button className="purple-button" onClick={() => { if (!chosen.includes(detail.id))
             toggle(detail.id); setScreen('characters'); }}><Plus size={16}/>Use in my story</button></section></div></>}
  {['drama-scenes','drama-write'].includes(screen) && story && isDrama(story) && <DramaEditor key={story.id} story={story} characters={characters} onDeleteCharacter={setConfirmDelete} onChange={update} onCreateCharacter={()=>{setStudioReturn('drama-scenes');setEditing(undefined);setScreen('studio');}} onBack={()=>go('map')} onContinue={()=>toStage('drama-finish',true)}/> }

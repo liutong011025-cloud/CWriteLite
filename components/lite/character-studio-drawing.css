@@ -1,6 +1,1040 @@
-.studio-page .sketch-section[data-drawing-open] { padding: 10px; }
-.studio-page .sketch-section h2 small { font-size: .62em; font-weight: 700; color: #6a5e4b; }
-.studio-page .optional-sketch-copy { margin: 0 0 10px; line-height: 1.4; }
-.studio-page .optional-sketch-toggle { align-self: flex-start; min-height: 36px; font-size: 14px; }
-.studio-page .optional-sketch-panel { position: relative; padding-left: 35px; margin-top: 10px; }
-.studio-page .optional-sketch-panel .drawing-tools { top: 0; left: 0; width: 29px; }
+/* Zero-Scroll Character Creator v4 — Full-Viewport Dynamic Layout */
+
+main[data-stage="studio"].lite-stage {
+  padding: 12px 20px 14px;
+  height: calc(100dvh - var(--cwrite-footer-height, 48px));
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+main[data-stage="studio"] .storybook-app {
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+main[data-stage="studio"] .story-shell {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+main[data-stage="studio"] .story-shell-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+main[data-stage="studio"] .story-content {
+  flex: 1;
+  min-height: 0;
+  padding: 12px 18px 14px;
+  display: flex;
+  flex-direction: column;
+}
+
+main[data-stage="studio"] .shell-save-status {
+  display: none;
+}
+
+.story-content .cw-studio,
+.cw-studio {
+  --cw-bg: #fffdf5;
+  --cw-surface: #ffffff;
+  --cw-surface-soft: #faf5e8;
+  --cw-border: #eadfc8;
+  --cw-border-strong: #d9c7a3;
+  --cw-ink: #2c241b;
+  --cw-ink-muted: #6e6254;
+  --cw-primary: #f97316;
+  --cw-primary-hover: #ea580c;
+  --cw-primary-soft: #fff1e6;
+  --cw-teal: #0d9488;
+  --cw-teal-soft: #e6f7f5;
+  --cw-amber: #f59e0b;
+  --cw-amber-soft: #fef6d8;
+  --cw-purple: #7c3aed;
+  --cw-purple-soft: #f3e8ff;
+
+  background: var(--cw-bg);
+  color: var(--cw-ink);
+  border: 1.5px solid var(--cw-border);
+  border-radius: 18px;
+  padding: 12px 16px 14px;
+  font-family: "Nunito", "Quicksand", "SF Pro Rounded", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 14px;
+  line-height: 1.4;
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  max-width: 1320px;
+  margin: 0 auto;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.cw-studio [hidden] {
+  display: none !important;
+}
+
+.cw-studio .cw-spin {
+  animation: cw-spin 0.9s linear infinite;
+}
+
+@keyframes cw-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* Slim Single-Row Header */
+.cw-studio .cw-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 10px;
+  margin-bottom: 12px;
+  border-bottom: 1.5px dashed var(--cw-border);
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.cw-studio .cw-back-btn {
+  border: 1.5px solid var(--cw-border);
+  background: var(--cw-surface);
+  color: var(--cw-ink);
+  font-size: 13px;
+  font-weight: 700;
+  padding: 6px 13px;
+  border-radius: 999px;
+  cursor: pointer;
+  line-height: 1.2;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease;
+}
+
+.cw-studio .cw-back-btn:hover {
+  border-color: var(--cw-primary);
+  color: var(--cw-primary);
+  background: var(--cw-primary-soft);
+}
+
+.cw-studio .cw-mode-switch {
+  display: inline-flex;
+  background: var(--cw-surface-soft);
+  border: 1.5px solid var(--cw-border);
+  padding: 3px;
+  border-radius: 999px;
+  gap: 3px;
+}
+
+.cw-studio .cw-mode-tab {
+  border: none;
+  background: transparent;
+  color: var(--cw-ink-muted);
+  font-size: 13.5px;
+  font-weight: 800;
+  padding: 6px 16px;
+  border-radius: 999px;
+  cursor: pointer;
+  line-height: 1.2;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  transition: all 0.15s ease;
+}
+
+.cw-studio .cw-mode-tab:hover:not(.active) {
+  color: var(--cw-ink);
+}
+
+.cw-studio .cw-mode-tab.active {
+  background: var(--cw-primary);
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(249, 115, 22, 0.28);
+}
+
+.cw-studio .cw-top-right {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--cw-teal);
+  background: var(--cw-teal-soft);
+  padding: 5px 12px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.cw-studio .cw-top-right.is-edit {
+  color: var(--cw-purple);
+  background: var(--cw-purple-soft);
+}
+
+/* Main 2-Column Full-Viewport Stage */
+.cw-studio .cw-main {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.58fr) minmax(280px, 0.92fr);
+  gap: 16px;
+  align-items: stretch;
+}
+
+/* Left Panel */
+.cw-studio .cw-left-panel {
+  background: var(--cw-surface);
+  border: 1.5px solid var(--cw-border);
+  border-radius: 18px;
+  padding: 13px 15px 10px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.cw-studio .cw-templates-wrap {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Category bar */
+.cw-studio .cw-cat-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 11px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.cw-studio .cw-cats {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.cw-studio .cw-cat-pill {
+  border: 1.5px solid var(--cw-border);
+  background: var(--cw-surface);
+  color: var(--cw-ink-muted);
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 5px 11px;
+  border-radius: 999px;
+  cursor: pointer;
+  line-height: 1.2;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: all 0.12s ease;
+}
+
+.cw-studio .cw-cat-pill:hover:not(.active) {
+  border-color: var(--cw-border-strong);
+  color: var(--cw-ink);
+}
+
+.cw-studio .cw-cat-pill.active {
+  background: var(--cw-amber-soft);
+  border-color: var(--cw-amber);
+  color: #92400e;
+}
+
+.cw-studio .cw-dice-btn {
+  border: 1.5px solid #99f6e4;
+  background: var(--cw-teal-soft);
+  color: var(--cw-teal);
+  font-size: 12.5px;
+  font-weight: 800;
+  padding: 5px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  line-height: 1.2;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: background-color 0.12s ease;
+}
+
+.cw-studio .cw-dice-btn:hover {
+  background: #ccfbf1;
+}
+
+/* Inner-Scrollable Template Grid (outer viewport stays 100% fixed) */
+.cw-studio .cw-tpl-scroll-shell {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.cw-studio .cw-tpl-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  padding: 3px 6px 18px 2px;
+  scrollbar-width: thin;
+  scrollbar-color: #d9c7a3 transparent;
+}
+
+.cw-studio .cw-tpl-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.cw-studio .cw-tpl-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.cw-studio .cw-tpl-scroll::-webkit-scrollbar-thumb {
+  background: #dfd0b4;
+  border-radius: 999px;
+}
+
+.cw-studio .cw-tpl-scroll::-webkit-scrollbar-thumb:hover {
+  background: #c7b18a;
+}
+
+.cw-studio .cw-tpl-scroll-fade {
+  position: absolute;
+  left: 0;
+  right: 8px;
+  bottom: 0;
+  height: 36px;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.88) 72%,
+    #ffffff 100%
+  );
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+
+.cw-studio .cw-tpl-scroll-fade.visible {
+  opacity: 1;
+}
+
+/* 4-column Visual Grid inside the scrollable container */
+.cw-studio .cw-tpl-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: 178px;
+  gap: 10px;
+}
+
+.cw-studio .cw-tpl-card {
+  background: var(--cw-bg);
+  border: 2px solid var(--cw-border);
+  border-radius: 15px;
+  padding: 10px 8px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  position: relative;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  transition: transform 0.14s ease, border-color 0.14s ease, background-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.cw-studio .cw-tpl-card:hover {
+  border-color: #fdba74;
+  transform: translateY(-2px);
+}
+
+.cw-studio .cw-tpl-card.selected {
+  background: var(--cw-primary-soft);
+  border-color: var(--cw-primary);
+  box-shadow: 0 0 0 2.5px rgba(249, 115, 22, 0.18);
+}
+
+.cw-studio .cw-tpl-check {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--cw-primary);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cw-studio .cw-tpl-art {
+  flex: 1;
+  width: 100%;
+  min-height: 76px;
+  max-height: 132px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cw-studio .cw-tpl-art img {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  display: block;
+  pointer-events: none;
+}
+
+.cw-studio .cw-tpl-name {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--cw-ink);
+  text-align: center;
+  line-height: 1.15;
+  flex-shrink: 0;
+}
+
+/* Draw My Own dashed shortcut card */
+.cw-studio .cw-tpl-card.draw-tile {
+  border-style: dashed;
+  border-color: #c4b5fd;
+  background: #faf5ff;
+}
+
+.cw-studio .cw-tpl-card.draw-tile:hover {
+  border-color: var(--cw-purple);
+  background: var(--cw-purple-soft);
+}
+
+.cw-studio .cw-draw-tile-icon {
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  background: #ede9fe;
+  color: var(--cw-purple);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 2px;
+}
+
+.cw-studio .cw-tpl-card.draw-tile .cw-tpl-name {
+  color: #6d28d9;
+}
+
+/* Draw & AI Polish Mode — Dynamic Full-Container Canvas */
+.cw-studio .cw-draw-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+  min-height: 0;
+}
+
+.cw-studio .cw-draw-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.cw-studio .cw-tools {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.cw-studio .cw-tool {
+  border: 1.5px solid var(--cw-border);
+  background: var(--cw-surface);
+  color: var(--cw-ink);
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 5px 10px;
+  border-radius: 9px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  line-height: 1.2;
+}
+
+.cw-studio .cw-tool:hover:not(:disabled) {
+  border-color: var(--cw-border-strong);
+}
+
+.cw-studio .cw-tool:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.cw-studio .cw-tool.active {
+  background: var(--cw-primary-soft);
+  border-color: var(--cw-primary);
+  color: var(--cw-primary);
+}
+
+.cw-studio .cw-swatches {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+}
+
+.cw-studio .cw-swatch {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid #ffffff;
+  box-shadow: 0 0 0 1.5px #d9c7a3;
+  cursor: pointer;
+  padding: 0;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.cw-studio .cw-swatch.active {
+  box-shadow: 0 0 0 2.5px var(--cw-primary);
+  transform: scale(1.12);
+}
+
+/* Transparent Canvas Container — fills all available space, paper & dot grid via CSS only */
+.cw-studio .cw-canvas-box {
+  background-color: #fffdf5;
+  background-image: radial-gradient(#e8dcc4 1px, transparent 1px);
+  background-size: 16px 16px;
+  border: 2px dashed var(--cw-border-strong);
+  border-radius: 14px;
+  position: relative;
+  flex: 1;
+  min-height: 200px;
+  width: 100%;
+  overflow: hidden;
+  display: flex;
+  align-items: stretch;
+  justify-content: stretch;
+}
+
+.cw-studio .cw-draw-canvas {
+  background: transparent;
+  cursor: crosshair;
+  touch-action: none;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.cw-studio .cw-canvas-hint {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: #b49f7b;
+  font-size: 14.5px;
+  font-weight: 700;
+}
+
+.cw-studio .cw-sample-pill {
+  position: absolute;
+  bottom: 10px;
+  right: 10px;
+  border: 1px solid var(--cw-border);
+  background: rgba(255, 255, 255, 0.94);
+  color: var(--cw-teal);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 4px 11px;
+  border-radius: 999px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.cw-studio .cw-sample-pill:hover {
+  border-color: var(--cw-teal);
+  background: var(--cw-teal-soft);
+}
+
+.cw-studio .cw-draw-btns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.cw-studio .cw-btn-raw {
+  border: 1.5px solid var(--cw-border-strong);
+  background: var(--cw-surface);
+  color: var(--cw-ink);
+  font-size: 13.5px;
+  font-weight: 800;
+  padding: 10px 12px;
+  border-radius: 12px;
+  cursor: pointer;
+  line-height: 1.2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+
+.cw-studio .cw-btn-raw:hover:not(:disabled) {
+  border-color: var(--cw-primary);
+  color: var(--cw-primary);
+  background: var(--cw-primary-soft);
+}
+
+.cw-studio .cw-btn-ai {
+  border: 1.5px solid #c4b5fd;
+  background: var(--cw-purple-soft);
+  color: var(--cw-purple);
+  font-size: 13.5px;
+  font-weight: 800;
+  padding: 10px 12px;
+  border-radius: 12px;
+  cursor: pointer;
+  line-height: 1.2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+
+.cw-studio .cw-btn-ai:hover:not(:disabled) {
+  background: #ede9fe;
+  border-color: var(--cw-purple);
+}
+
+.cw-studio .cw-btn-raw:disabled,
+.cw-studio .cw-btn-ai:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Right Panel: Unified Live Character Card */
+.cw-studio .cw-card {
+  background: linear-gradient(180deg, #fffaf0 0%, #ffffff 58%);
+  border: 2px solid var(--cw-border-strong);
+  border-radius: 20px;
+  padding: 15px;
+  box-shadow: 0 6px 18px rgba(107, 84, 52, 0.08);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 11px;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+
+.cw-studio .cw-card-badge {
+  position: absolute;
+  top: 13px;
+  left: 13px;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--cw-ink-muted);
+  border: 1px solid var(--cw-border);
+  z-index: 2;
+}
+
+.cw-studio .cw-card-badge.ai {
+  background: var(--cw-purple-soft);
+  color: var(--cw-purple);
+  border-color: #d8b4fe;
+}
+
+.cw-studio .cw-card-badge.preview {
+  background: var(--cw-amber-soft);
+  color: #92400e;
+  border-color: var(--cw-amber);
+}
+
+.cw-studio .cw-stage {
+  width: 100%;
+  flex: 1;
+  min-height: 190px;
+  border-radius: 15px;
+  background: radial-gradient(circle at 50% 75%, #fde68a 0%, #fef9e7 48%, #f0fdfa 100%);
+  border: 1.5px solid #f3e8d2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
+  padding: 18px 14px 22px;
+}
+
+.cw-studio .cw-stage-shadow {
+  position: absolute;
+  bottom: 16px;
+  width: 108px;
+  height: 16px;
+  border-radius: 50%;
+  background: rgba(146, 64, 14, 0.14);
+}
+
+.cw-studio .cw-stage-art {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  max-width: 260px;
+  max-height: 260px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cw-studio .cw-stage-art img {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  display: block;
+}
+
+/* Edit Mode Apply Look Bar */
+.cw-studio .cw-edit-apply-bar {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.cw-studio .cw-apply-btn {
+  flex: 1;
+  border: 1.5px solid var(--cw-teal);
+  background: var(--cw-teal);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 800;
+  padding: 7px 10px;
+  border-radius: 10px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+.cw-studio .cw-apply-btn:hover {
+  background: #0f766e;
+}
+
+.cw-studio .cw-keep-btn {
+  border: 1.5px solid var(--cw-border-strong);
+  background: var(--cw-surface);
+  color: var(--cw-ink-muted);
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 7px 11px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.cw-studio .cw-keep-btn:hover {
+  color: var(--cw-ink);
+  border-color: var(--cw-ink-muted);
+}
+
+/* Inline Naming */
+.cw-studio .cw-inline-name-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.cw-studio .cw-name-bar {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+}
+
+.story-content .cw-studio .cw-name-input,
+.cw-studio .cw-name-input {
+  flex: 1;
+  min-width: 0;
+  border: 2px solid var(--cw-border-strong);
+  border-radius: 12px;
+  padding: 9px 11px;
+  font-family: inherit;
+  font-size: 16.5px;
+  font-weight: 800;
+  text-align: center;
+  color: var(--cw-ink);
+  background: #ffffff;
+  line-height: 1.25;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+.cw-studio .cw-name-input:focus {
+  outline: none;
+  border-color: var(--cw-primary);
+  box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.16);
+}
+
+.cw-studio .cw-name-input.shake {
+  animation: cw-shake 0.34s ease;
+  border-color: var(--cw-primary);
+  background: var(--cw-primary-soft);
+}
+
+@keyframes cw-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-5px); }
+  75% { transform: translateX(5px); }
+}
+
+.cw-studio .cw-rand-icon-btn {
+  border: 1.5px solid #fcd34d;
+  background: var(--cw-amber-soft);
+  color: #92400e;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background-color 0.12s ease;
+}
+
+.cw-studio .cw-rand-icon-btn:hover {
+  background: #fde68a;
+}
+
+.cw-studio .cw-name-meta {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--cw-ink-muted);
+  text-align: center;
+  min-height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+.cw-studio .cw-warn {
+  color: #b45309;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.cw-studio .cw-prompt-needed {
+  color: #c2410c;
+  font-weight: 800;
+}
+
+.cw-studio .cw-error {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: #b91c1c;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 10px;
+  padding: 6px 10px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+/* Primary CTA */
+.cw-studio .cw-save-btn {
+  width: 100%;
+  border: none;
+  background: var(--cw-primary);
+  color: #ffffff;
+  font-size: 15.5px;
+  font-weight: 800;
+  padding: 12px 14px;
+  border-radius: 13px;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(249, 115, 22, 0.28);
+  transition: transform 0.15s ease, background-color 0.15s ease, opacity 0.15s ease;
+  line-height: 1.25;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  flex-shrink: 0;
+}
+
+.cw-studio .cw-save-btn:hover:not(:disabled) {
+  background: var(--cw-primary-hover);
+  transform: translateY(-1px);
+}
+
+.cw-studio .cw-save-btn.needs-name {
+  background: #fb923c;
+  opacity: 0.94;
+}
+
+.cw-studio .cw-save-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* Inline feedback toast floating neatly below topbar without covering action buttons */
+.cw-studio .cw-toast {
+  position: absolute;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%) translateY(-8px);
+  background: rgba(31, 41, 55, 0.94);
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 6px 14px;
+  border-radius: 999px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+  z-index: 20;
+  white-space: nowrap;
+  max-width: calc(100% - 24px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
+}
+
+.cw-studio .cw-toast.show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+/* Responsive: iPad (~820px) keeps full-viewport 2-column fit with 3-column template grid */
+@media (max-width: 960px) {
+  .cw-studio .cw-main {
+    grid-template-columns: minmax(0, 1.38fr) minmax(245px, 0.92fr);
+    gap: 12px;
+  }
+
+  .cw-studio .cw-cat-bar {
+    gap: 5px;
+    margin-bottom: 8px;
+  }
+
+  .cw-studio .cw-cats {
+    gap: 4px;
+  }
+
+  .cw-studio .cw-cat-pill {
+    font-size: 11.5px;
+    padding: 4px 8px;
+    gap: 4px;
+  }
+
+  .cw-studio .cw-dice-btn {
+    font-size: 11.5px;
+    padding: 4px 9px;
+    gap: 4px;
+  }
+
+  .cw-studio .cw-tpl-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-auto-rows: 154px;
+    gap: 8px;
+  }
+
+  .cw-studio .cw-tpl-card {
+    padding: 7px 6px;
+  }
+
+  .cw-studio .cw-tpl-art {
+    min-height: 58px;
+    max-height: 110px;
+  }
+
+  .cw-studio .cw-stage {
+    min-height: 180px;
+  }
+}
+
+/* Short-viewport safety fallback (M2): prevent Save CTA clipping on landscape phones or short windows */
+@media (max-height: 620px) {
+  main[data-stage="studio"].lite-stage {
+    height: auto;
+    min-height: calc(100dvh - var(--cwrite-footer-height, 48px));
+    overflow: visible;
+  }
+
+  main[data-stage="studio"] .story-shell,
+  main[data-stage="studio"] .story-shell-body,
+  main[data-stage="studio"] .story-content,
+  .cw-studio,
+  .cw-studio .cw-main,
+  .cw-studio .cw-left-panel,
+  .cw-studio .cw-templates-wrap {
+    overflow: visible;
+  }
+
+  .cw-studio .cw-tpl-scroll-shell {
+    overflow: hidden;
+  }
+
+  .cw-studio .cw-tpl-scroll {
+    max-height: 320px;
+  }
+
+  .cw-studio .cw-canvas-box {
+    min-height: 210px;
+  }
+
+  .cw-studio .cw-stage {
+    min-height: 150px;
+  }
+}
+
+/* Narrow mobile fallback */
+@media (max-width: 640px) {
+  main[data-stage="studio"].lite-stage {
+    height: auto;
+    overflow: visible;
+  }
+
+  .cw-studio .cw-main {
+    grid-template-columns: 1fr;
+  }
+
+  .cw-studio .cw-top-right {
+    display: none;
+  }
+
+  .cw-studio .cw-canvas-box {
+    min-height: 260px;
+  }
+}
