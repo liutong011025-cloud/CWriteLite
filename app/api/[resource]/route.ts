@@ -9,7 +9,7 @@ import { recordObservation } from '@/lib/research-log';
 import { saveDraft } from '@/lib/story-draft';
 import { chat } from '@/lib/deepseek';
 import { approvedSections } from '@/lib/section-gate';
-import type { Story } from '@/lib/types';
+import type { Character, Story } from '@/lib/types';
 import { blankDramaScene, dramaProblems, dramaSections, isDrama, normalizeDrama, writingType } from '@/lib/drama';
 import {mapWithoutDraft} from '@/lib/draft-recap';
 import {freeMapPoint} from '@/lib/map-markers';
@@ -21,6 +21,8 @@ import { advanceAdventure, adventureTopic, canOpenTopic, unlockedIndex } from '@
 import { inspirationCards } from '@/lib/inspiration-cards';
 import { comicSourceHash, dramaComicSource } from '@/lib/drama-comic-source';
 import { comicAssetId } from '@/lib/drama-comic-store';
+import { isAllowedCharacterImageUrl } from '@/lib/character-templates';
+import { resolveStoryCharacterSnapshots } from '@/lib/character-flows';
 const json = (value: unknown) => value as Prisma.InputJsonValue;
 type Context = {
     params: Promise<{
@@ -108,7 +110,7 @@ export async function POST(request: Request, context: Context) {
                 const data = { name, species: String(d.species || '').slice(0, 60), age: String(d.age || '').slice(0, 20), appearance: String(d.appearance || '').slice(0, 1000), traits: String(d.traits || '').slice(0, 1000), background: String(d.background || '').slice(0, 1000), strength: String(d.strength || '').slice(0, 1000), challenge: String(d.challenge || '').slice(0, 1000), imageUrl: String(d.imageUrl || ''), spriteUrl, sketch: String(d.sketch || '') };
                 if (data.sketch.length > 3000000)
                     return NextResponse.json({ error: 'Drawing is too large.' }, { status: 400 });
-                if (data.imageUrl.length > 3000000 || data.imageUrl && !/^https:\/\//.test(data.imageUrl) && !/^\/dramacharacter\//.test(data.imageUrl) && !/^data:image\/png;base64,/.test(data.imageUrl))
+                if (!isAllowedCharacterImageUrl(data.imageUrl))
                     return NextResponse.json({ error: 'Invalid portrait.' }, { status: 400 });
                 if (d.id && !await prisma.character.findFirst({ where: { id: d.id, userId: user.id } }))
                     return NextResponse.json({ error: 'Character not found.' }, { status: 404 });
@@ -187,10 +189,8 @@ export async function POST(request: Request, context: Context) {
                 const drama = isDrama(old as unknown as Story);
                 const ids = Array.isArray(d.characterIds) ? d.characterIds.filter((x: unknown) => typeof x === 'string').slice(0, 20) : old.characterIds;
                 const owned = ids.length ? await prisma.character.findMany({ where: { id: { in: ids }, userId: user.id } }) : [];
-                const snapshots = (old.characterSnapshots as unknown as {
-                    id: string;
-                }[]);
-                const characterSnapshots = ids.map((id: string) => snapshots.find(c => c.id === id) || owned.find(c => c.id === id)).filter(Boolean);
+                const snapshots = (Array.isArray(old.characterSnapshots) ? old.characterSnapshots : []) as unknown as Character[];
+                const characterSnapshots = resolveStoryCharacterSnapshots(ids, snapshots, owned as unknown as Character[], old.status);
                 const canvas = drama ? {...(old.canvas as object),...(typeof d.canvas?.inspiration === 'string'?{inspiration:d.canvas.inspiration.slice(0,1000)}:{}),writingType:'drama',drama:normalizeDrama(d.canvas?.drama,characterSnapshots)} : {...(d.canvas || old.canvas),writingType:'story',drama:undefined};
                 const originalTopic=adventureTopic((old.canvas as any)?.adventureTopic);
                 if(originalTopic) canvas.adventureTopic=originalTopic.id; else delete canvas.adventureTopic;
