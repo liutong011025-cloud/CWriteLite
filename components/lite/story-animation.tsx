@@ -4,7 +4,6 @@ import {
   ArrowLeft,
   ArrowRight,
   Boxes,
-  Clapperboard,
   Download,
   Pause,
   Play,
@@ -33,7 +32,7 @@ import {
   probeVideoExportSupport,
   triggerBlobDownload,
 } from '@/lib/story-video-export';
-import { STAGES, type Character, type StoryCanvas } from '@/lib/types';
+import { type Character, type StoryCanvas } from '@/lib/types';
 import { TheatreStage, useStoryScore } from './theatre-stage';
 import { useStoryNarration } from './use-story-narration';
 import './story-animation.css';
@@ -53,9 +52,6 @@ type PlaybackPanel = {
   caption: string;
   voice: number;
   emotion: PerformanceCue['emotion'];
-  sceneNumber: number;
-  partIndex: number;
-  sceneName: string;
   background: string;
   duration: number;
   cast: CanonicalActor[];
@@ -125,10 +121,12 @@ export default function StoryAnimation({
   story,
   author = '',
   autoPlay = false,
+  children,
 }: {
   author?: string;
   story: AnimatedStory;
   autoPlay?: boolean;
+  children?: React.ReactNode;
 }) {
   const canonicalPanels = useMemo(() => buildCanonicalPanels(story), [story]);
   const localHash = useMemo(() => computeStoryPerformanceHash(story), [story]);
@@ -147,7 +145,6 @@ export default function StoryAnimation({
   );
 
   const [persistedTimeline, setPersistedTimeline] = useState<PerformanceTimeline | null>(null);
-  const [directionState, setDirectionState] = useState<'idle' | 'pending' | 'ready' | 'fallback'>('idle');
   const [cloudEnabled, setCloudEnabled] = useState(true);
   const [notice, setNotice] = useState('');
   const [exporting, setExporting] = useState(false);
@@ -161,7 +158,6 @@ export default function StoryAnimation({
     const storyId = story.id?.trim();
     if (!storyId || !canonicalPanels.length) {
       setPersistedTimeline(null);
-      setDirectionState('idle');
       return;
     }
 
@@ -183,25 +179,20 @@ export default function StoryAnimation({
         if (cancelled) return;
 
         if (res.status === 202) {
-          setDirectionState('pending');
           attempts += 1;
           if (attempts < maxAttempts) {
             const retryAfterSec = Number(res.headers.get('Retry-After') || '2');
             const delayMs = Math.min(6000, Math.max(1000, (Number.isFinite(retryAfterSec) ? retryAfterSec : 2) * 1000));
             pollTimer = window.setTimeout(() => void loadPerformance(), delayMs);
-          } else {
-            setDirectionState('fallback');
           }
           return;
         }
 
         if (!res.ok) {
-          setDirectionState('fallback');
           return;
         }
 
         const payload = (await res.json().catch(() => null)) as {
-          status?: string;
           timeline?: unknown;
         } | null;
         if (cancelled || !payload) return;
@@ -210,12 +201,9 @@ export default function StoryAnimation({
         if (valid) {
           const normalized: PerformanceTimeline = author && !valid.author ? { ...valid, author } : valid;
           setPersistedTimeline(normalized);
-          setDirectionState(payload.status === 'ready' ? 'ready' : 'fallback');
-        } else {
-          setDirectionState('fallback');
         }
       } catch {
-        if (!cancelled) setDirectionState('fallback');
+        return;
       }
     }
 
@@ -253,9 +241,6 @@ export default function StoryAnimation({
         caption: cue.caption,
         voice: cue.voice,
         emotion: cue.emotion,
-        sceneNumber: scene?.sceneNumber ?? 1,
-        partIndex: scene?.partIndex ?? 0,
-        sceneName: scene?.name ?? `Scene ${index + 1}`,
         background: scene?.bg ?? FALLBACK_BACKGROUND,
         duration: cue.durationMs,
         cast,
@@ -285,7 +270,6 @@ export default function StoryAnimation({
     ];
   }, [activeTimeline, canonicalPanels]);
 
-  const totalSceneCount = activeTimeline?.scenes.length ?? 0;
 
   // Cache voice audio blobs & elements by cue key
   const voiceBlobs = useMemo(() => new Map<string, Promise<Blob | null>>(), [activeTimeline]);
@@ -353,10 +337,7 @@ export default function StoryAnimation({
         clips.set(
           clipKey,
           fetchVoiceBlobForCue(cue).then((blob) => {
-            if (!blob) {
-              setNotice('Cloud voice unavailable. Using device narration.');
-              return null;
-            }
+            if (!blob) return null;
             return new Audio(URL.createObjectURL(blob));
           }),
         );
@@ -385,7 +366,7 @@ export default function StoryAnimation({
   const remaining = useRef<{ panel: PlaybackPanel; round: number; milliseconds: number } | null>(null);
   const cursor = Math.min(step, Math.max(0, panels.length - 1));
   const panel = panels[cursor];
-  useStoryScore(playing && ready && music && !exporting, cursor, activeTimeline);
+  useStoryScore(playing && ready && readAloud && music && !exporting, cursor, activeTimeline);
   const panelKey = `${round}:${cursor}`;
   const narrationPhase = narration?.key === panelKey ? narration.phase : undefined;
 
@@ -472,6 +453,7 @@ export default function StoryAnimation({
   }
 
   function togglePlayback() {
+    setNotice('');
     if (ended) {
       replay();
     } else if (playing) {
@@ -485,7 +467,7 @@ export default function StoryAnimation({
     }
   }
 
-  function toggleNarration() {
+  function toggleSound() {
     if (readAloud) reset();
     else if (ready && playing && panel && !panel.bookend) {
       read(panelKey, panel.caption, true, panel.voice);
@@ -493,11 +475,11 @@ export default function StoryAnimation({
     setReadAloud(!readAloud);
   }
 
-  async function handleDownloadMp4() {
+  async function downloadVideo() {
     if (!activeTimeline || exporting) return;
     const probe = probeVideoExportSupport();
     if (!probe.supported) {
-      setNotice(probe.reason);
+      setNotice('Try a different browser to download your video.');
       return;
     }
 
@@ -505,7 +487,7 @@ export default function StoryAnimation({
     setPlaying(false);
     setNotice('');
     setExporting(true);
-    setExportStatus(`Preparing ${probe.format.label}…`);
+    setExportStatus('Getting your video ready…');
 
     const controller = new AbortController();
     exportAbortRef.current = controller;
@@ -513,32 +495,19 @@ export default function StoryAnimation({
     try {
       const result = await exportTimelineVideo({
         timeline: activeTimeline,
-        includeMusic: music,
+        includeMusic: readAloud && music,
         includeVoice: readAloud,
         fetchVoiceBlob: cloudEnabled && readAloud ? fetchVoiceBlobForCue : undefined,
         signal: controller.signal,
-        onProgress: (_pct, phase) => setExportStatus(phase),
+        onProgress: percent => setExportStatus(`Making your video… ${percent}%`),
       });
       triggerBlobDownload(result.blob, result.filename);
-      const voiceNote =
-        result.voiceTrackSource === 'cloud'
-          ? ' with expressive voice'
-          : result.voiceTrackSource === 'local-wasm'
-            ? ' with narrator voice'
-            : result.voiceTrackSource === 'mixed'
-              ? ' with mixed voice'
-              : '';
-      const resNote = result.fellBackTo720p ? ' (720p fallback)' : ` (${result.resolution})`;
-      setNotice(
-        result.format.extension === 'mp4'
-          ? `Downloaded ${result.filename}${resNote}${voiceNote}`
-          : `Downloaded ${result.filename}${resNote}${voiceNote} (WebM fallback used by this browser).`,
-      );
+      setNotice('Your video is ready!');
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') {
         setNotice('Video download cancelled.');
       } else {
-        setNotice(error instanceof Error ? error.message : 'Could not export video in this browser.');
+        setNotice('We couldn’t save your video. Please try again.');
       }
     } finally {
       exportAbortRef.current = null;
@@ -552,13 +521,13 @@ export default function StoryAnimation({
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (exporting) return;
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
     event.preventDefault();
     goTo(cursor + (event.key === 'ArrowRight' ? 1 : -1));
   }
 
   if (!panel || !activeTimeline) return null;
-  const stageName = panel.sceneName || STAGES[panel.partIndex] || `Scene ${panel.sceneNumber}`;
 
   return (
     <div className="story-animation" role="region" aria-label="Animated story" onKeyDown={onKeyDown}>
@@ -577,9 +546,6 @@ export default function StoryAnimation({
           <>
             <Scenery source={panel.background} key={panel.background} />
             <span className="story-animation-vignette" aria-hidden="true" />
-            <span className="story-animation-scene">
-              <Clapperboard size={15} aria-hidden="true" /> {stageName}
-            </span>
             <div className="story-animation-figures">
               {panel.props.map((asset, index) => (
                 <StageProp key={asset.id} asset={asset} left={index === 0 ? 12 : 88} />
@@ -590,6 +556,11 @@ export default function StoryAnimation({
             </div>
           </>
         )}
+        {!playing && !ended && !exporting && (
+          <button type="button" className="story-center-play" onClick={togglePlayback}>
+            <Play size={28} fill="currentColor" aria-hidden="true" /> Play
+          </button>
+        )}
       </div>
       <div
         className={failed ? 'story-animation-caption' : 'sr-only'}
@@ -599,16 +570,6 @@ export default function StoryAnimation({
         <p>{panel.caption}</p>
       </div>
       <div className="story-animation-controls">
-        <button
-          type="button"
-          aria-label="Previous panel"
-          aria-keyshortcuts="ArrowLeft"
-          title="Previous panel"
-          disabled={cursor === 0 || exporting}
-          onClick={() => goTo(cursor - 1)}
-        >
-          <ArrowLeft size={18} aria-hidden="true" />
-        </button>
         <button type="button" className="story-animation-play" disabled={exporting} onClick={togglePlayback}>
           {playing ? (
             <Pause size={18} aria-hidden="true" />
@@ -619,105 +580,53 @@ export default function StoryAnimation({
           )}
           {playing ? 'Pause' : ended ? 'Replay' : 'Play'}
         </button>
-        <button
-          type="button"
-          aria-label="Next panel"
-          aria-keyshortcuts="ArrowRight"
-          title="Next panel"
-          disabled={cursor === panels.length - 1 || exporting}
-          onClick={() => goTo(cursor + 1)}
-        >
-          <ArrowRight size={18} aria-hidden="true" />
+        <button type="button" aria-pressed={readAloud} aria-label="Sound" disabled={exporting} onClick={toggleSound}>
+          {readAloud ? <Volume2 size={18} /> : <VolumeX size={18} />}
+          {readAloud ? 'Sound on' : 'Sound off'}
         </button>
-        {!ended && cursor > 0 && (
-          <button
-            type="button"
-            aria-label="Replay story"
-            title="Replay story"
-            disabled={exporting}
-            onClick={replay}
-          >
-            <RotateCcw size={17} aria-hidden="true" />
+        {exporting ? (
+          <button type="button" onClick={cancelExport}><X size={16} /> Cancel</button>
+        ) : (
+          <button type="button" className="story-animation-export" disabled={!ready} onClick={() => void downloadVideo()}>
+            <Download size={17} /> Download video
           </button>
         )}
-        <button
-          type="button"
-          aria-pressed={readAloud}
-          className="story-animation-narration"
-          disabled={exporting}
-          onClick={toggleNarration}
-        >
-          {readAloud ? <Volume2 size={17} aria-hidden="true" /> : <VolumeX size={17} aria-hidden="true" />}
-          Read aloud
-        </button>
-        <button
-          type="button"
-          aria-pressed={music}
-          disabled={exporting}
-          onClick={() => setMusic((value) => !value)}
-        >
-          {music ? 'Music on' : 'Music off'}
-        </button>
-        <button
-          type="button"
-          className="story-animation-export"
-          disabled={!ready || exporting}
-          onClick={() => void handleDownloadMp4()}
-        >
-          <Download size={16} aria-hidden="true" />
-          {exporting ? exportStatus || 'Exporting…' : 'Download MP4'}
-        </button>
-        {exporting && (
-          <button
-            type="button"
-            aria-label="Cancel video export"
-            title="Cancel video export"
-            onClick={cancelExport}
-          >
-            <X size={16} aria-hidden="true" /> Cancel
-          </button>
-        )}
-        <span className="story-animation-count">
-          {!ready
-            ? 'Preparing...'
-            : panel.bookend
-              ? cursor
-                ? 'Credits'
-                : 'Opening'
-              : `Scene ${panel.sceneNumber} of ${Math.max(1, totalSceneCount)}`}
-        </span>
+        <details className="story-more" onBlur={event => {
+          if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+        }} onKeyDown={event => {
+          if (event.key === 'Escape') {
+            event.stopPropagation();
+            event.currentTarget.open = false;
+            event.currentTarget.querySelector('summary')?.focus();
+          }
+        }}>
+          <summary>More</summary>
+          <div className="story-options">
+            <button type="button" disabled={!cursor || exporting} onClick={() => goTo(cursor - 1)}>
+              <ArrowLeft size={16} /> Previous
+            </button>
+            <button type="button" disabled={cursor === panels.length - 1 || exporting} onClick={() => goTo(cursor + 1)}>
+              Next <ArrowRight size={16} />
+            </button>
+            <button type="button" aria-pressed={cloudEnabled} disabled={exporting} onClick={() => {
+              reset();
+              setCloudEnabled(value => !value);
+              setNotice('');
+            }}>
+              {cloudEnabled ? 'Expressive voice' : 'Simple voice'}
+            </button>
+            <button type="button" aria-pressed={music} disabled={exporting} onClick={() => setMusic(value => !value)}>
+              {music ? 'Music on' : 'Music off'}
+            </button>
+            {children}
+          </div>
+        </details>
       </div>
-      <div className="cinema-option">
-        <button
-          type="button"
-          aria-pressed={cloudEnabled}
-          disabled={exporting}
-          onClick={() => {
-            reset();
-            setCloudEnabled((v) => !v);
-            setNotice('');
-          }}
-        >
-          {cloudEnabled ? 'Voice: expressive narrator' : 'Voice: device'}
-        </button>
-        {directionState === 'pending' && (
-          <span className="story-animation-direction-badge">Enhancing scene direction…</span>
-        )}
-        {directionState === 'ready' && (
-          <span className="story-animation-direction-badge">AI scene direction active</span>
-        )}
-        <span role="status">{notice}</span>
+      <div className="story-animation-audio-status" role="status">
+        {exportStatus || (!ready ? 'Preparing your video…'
+          : readAloud && narrationPhase === 'needs-play' ? 'Press Play to hear the story.'
+          : notice || (readAloud && narrationPhase === 'unavailable' ? 'You can read along with the captions.' : ''))}
       </div>
-      {readAloud && narrationPhase === 'needs-play' && (
-        <p className="story-animation-audio-status" role="status">
-          Press Play to hear the story.
-        </p>
-      )}
-      {readAloud && narrationPhase === 'unavailable' && (
-        <p className="story-animation-audio-status" role="status">
-          Read aloud is unavailable on this device. You can follow the captions.
-        </p>
-      )}
     </div>
   );
 }

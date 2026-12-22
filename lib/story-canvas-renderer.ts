@@ -1803,41 +1803,6 @@ function drawSubtitleBar(
   ctx.restore();
 }
 
-function drawSceneBadge(
-  ctx: CanvasRenderingContext2D,
-  name: string,
-  scene: PerformanceScene,
-  w: number,
-  h: number,
-  t: number,
-) {
-  if (!name) return;
-  const s = computeRendererScale(w, h);
-  const metrics = getRendererMetrics(w, h);
-  const bIn = smooth(clamp((t - scene.start) / 0.4, 0, 1));
-  const bOut = smooth(clamp((scene.end - t) / 0.4, 0, 1));
-  const alpha = bIn * bOut * 0.94;
-  if (alpha <= 0.02) return;
-
-  ctx.save();
-  ctx.globalAlpha = alpha;
-  ctx.font = `700 ${metrics.sceneBadgeFontSize}px system-ui, -apple-system, sans-serif`;
-  const tw = ctx.measureText(name).width;
-  const pw = tw + 26 * s;
-  const ph = 34 * s;
-  drawRoundedRect(ctx, 24 * s, 20 * s, pw, ph, 10 * s);
-  ctx.fillStyle = 'rgba(29, 49, 39, 0.86)';
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(242, 230, 197, 0.52)';
-  ctx.lineWidth = 1.5 * s;
-  ctx.stroke();
-  ctx.fillStyle = '#fff8e8';
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(name, 37 * s, 20 * s + ph / 2);
-  ctx.restore();
-}
-
 function drawTitleCard(
   ctx: CanvasRenderingContext2D,
   timeline: PerformanceTimeline,
@@ -2241,6 +2206,4 @@ export function drawFrame(
   if (activeCue && (quiet || showSubtitle)) {
     drawSubtitleBar(ctx, activeCue, w, h, t, timeline.narrativeStyle === 'monologue');
   }
-
-  if (!quiet) drawSceneBadge(ctx, scene.name, scene, w, h, t);
 }

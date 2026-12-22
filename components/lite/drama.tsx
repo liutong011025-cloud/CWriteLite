@@ -6,13 +6,13 @@ import { toast } from 'sonner';
 import type { Story } from '@/lib/types';
 import { dramaProblems, sceneSettingText, sceneTitle } from '@/lib/drama';
 import { FEATURES } from '@/lib/features';
-import { Bear, Modal } from './common';
+import { Bear } from './common';
 import StoryAnimation, {isPlayableStory} from './story-animation';
 import DramaScenePreview from './drama-scene-preview';
 import DramaVideoPanel from './drama-video';
 export { DramaEditor } from './drama-editor';
 
-export function DramaFinish({story,author,onSaveForAnimation,onBack,onPublish,onRename,publishing}:{story:Story;author?:string;onSaveForAnimation:()=>Promise<Story>;onBack:()=>Promise<void>;onPublish:()=>Promise<void>;onRename:(title:string)=>Promise<void>;publishing:boolean}) {
+export function DramaFinish({story,author,onBack,onPublish,onRename,publishing}:{story:Story;author?:string;onBack:()=>Promise<void>;onPublish:()=>Promise<void>;onRename:(title:string)=>Promise<void>;publishing:boolean}) {
     const problems = dramaProblems(story);
     const scenes = story.canvas.drama?.scenes ?? [];
     const published = story.status === 'published';
@@ -25,14 +25,6 @@ export function DramaFinish({story,author,onSaveForAnimation,onBack,onPublish,on
     const comic = loadedComic?.title===title ? loadedComic : null;
     const [failure,setFailure] = useState('');
     const [scriptOpen,setScriptOpen] = useState(false);
-    const [animationStory,setAnimationStory]=useState<Story|null>(null);
-    const [savingFilm,setSavingFilm]=useState(false);
-    async function openFilm(){
-        setSavingFilm(true);
-        try{setAnimationStory(await onSaveForAnimation());}
-        catch{toast.error('Could not save your drama. Please try again.');}
-        finally{setSavingFilm(false);}
-    }
     const outdated = published && problems.length>0;
 
     useEffect(()=>{
@@ -84,47 +76,55 @@ export function DramaFinish({story,author,onSaveForAnimation,onBack,onPublish,on
         setTimeout(()=>URL.revokeObjectURL(url),1000);
     }
 
+    const actions = <>
+        {FEATURES.dramaVideo&&<DramaVideoPanel storyId={story.id}/>}
+        {comic?.archived&&<a className="outline-button" href={endpoint+'?download=1'}><Download size={16}/>Download comic</a>}
+        <button type="button" className="outline-button" onClick={download}><Download size={16}/>Download script</button>
+        <button type="button" className="outline-button" disabled={!comic} onClick={()=>window.print()}><Printer size={16}/>Print comic</button>
+    </>;
+
     return <div className="finish-page drama-finish">
         <div className="finish-layout">
-            <article className="cream-panel story-paper drama-script-paper drama-comic-paper">
-                <div className="drama-comic-title">
-                    {newTitle!==null ? <form onSubmit={event=>{event.preventDefault();void saveTitle();}} onKeyDown={event=>{if(event.key==='Escape'&&!renaming)setNewTitle(null);}}>
-                        <input autoFocus aria-label="Drama title" value={newTitle} onFocus={event=>event.currentTarget.select()} onChange={event=>setNewTitle(event.target.value)} maxLength={120} required disabled={renaming}/>
-                        <button type="submit" className="icon-button" aria-label="Save title" title="Save title" disabled={renaming||!newTitle.trim()}><Check size={20}/></button>
-                        <button type="button" className="icon-button" aria-label="Cancel title edit" title="Cancel title edit" disabled={renaming} onClick={()=>setNewTitle(null)}><X size={20}/></button>
-                    </form> : <><h2>{title}</h2>{!published&&<button type="button" className="icon-button" aria-label="Edit drama title" title="Edit title" disabled={publishing||(!comic&&!failure)} onClick={()=>setNewTitle(title)}><Pencil size={19}/></button>}</>}
-                </div>
-                <p className="story-byline">{scenes.length} scene{scenes.length===1?'':'s'} · {comic?.archived?'Saved comic':'Comic preview'}</p>
-                {comic ? <img className="drama-comic-image" src={comic.url} alt={`Comic of ${story.title}, in ${scenes.length} scenes. The full scene descriptions and dialogue are in the script below.`}/>
-                    : failure ? <div className="drama-comic-placeholder"><p role="status">{failure}</p>{!outdated&&<button type="button" className="outline-button" onClick={()=>setAttempt(n=>n+1)}>Try loading the comic again</button>}</div>
-                    : <p className="drama-comic-placeholder" role="status">Putting your scenes together…</p>}
-                <details open={scriptOpen||Boolean(failure)} onToggle={e=>{if(!failure)setScriptOpen(e.currentTarget.open);}} className="drama-comic-script">
-                    <summary>Read the scene descriptions and script</summary>
-                    <p className="drama-cast-list"><b>Cast: </b>{story.characterSnapshots.map(c=>c.name).join(', ')}</p>
-                    {scenes.map((scene,index)=><section key={scene.id}>
-                        <h3>{sceneTitle(index,scene.name)}</h3>
-                        {!comic&&<DramaScenePreview scene={scene} characters={story.characterSnapshots} topicId={story.canvas.adventureTopic}/>}
-                        {sceneSettingText(scene)&&<p className="drama-script-direction">{sceneSettingText(scene)}</p>}
-                        {scene.notes&&<p className="drama-script-direction">[{scene.notes}]</p>}
-                        {scene.lines.filter(line=>line.text.trim()).map(line=><p key={line.id} className={line.kind==='action'?'drama-script-direction':'drama-script-dialogue'}>{line.kind==='action'?`[${line.text}]`: <><b>{story.characterSnapshots.find(c=>c.id===line.characterId)?.name}{line.kind==='thought'?' thinks':' says'}: </b>{line.text}</>}</p>)}
-                        {scene.sceneDescription?.trim()&&<p className="drama-script-description">{scene.sceneDescription}</p>}
-                    </section>)}
-                </details>
-            </article>
+            <div className="finish-work">
+                {isPlayableStory(story) ? <StoryAnimation key={story.id} author={author} story={story} autoPlay>
+                    {actions}
+                </StoryAnimation> : <details className="finish-actions"><summary>More</summary>
+                    {actions}
+                </details>}
+                <article className="cream-panel story-paper drama-script-paper drama-comic-paper">
+                    <div className="drama-comic-title">
+                        {newTitle!==null ? <form onSubmit={event=>{event.preventDefault();void saveTitle();}} onKeyDown={event=>{if(event.key==='Escape'&&!renaming)setNewTitle(null);}}>
+                            <input autoFocus aria-label="Drama title" value={newTitle} onFocus={event=>event.currentTarget.select()} onChange={event=>setNewTitle(event.target.value)} maxLength={120} required disabled={renaming}/>
+                            <button type="submit" className="icon-button" aria-label="Save title" title="Save title" disabled={renaming||!newTitle.trim()}><Check size={20}/></button>
+                            <button type="button" className="icon-button" aria-label="Cancel title edit" title="Cancel title edit" disabled={renaming} onClick={()=>setNewTitle(null)}><X size={20}/></button>
+                        </form> : <><h2>{title}</h2>{!published&&<button type="button" className="icon-button" aria-label="Edit drama title" title="Edit title" disabled={publishing||(!comic&&!failure)} onClick={()=>setNewTitle(title)}><Pencil size={19}/></button>}</>}
+                    </div>
+                    <p className="story-byline">{scenes.length} scene{scenes.length===1?'':'s'} · {comic?.archived?'Saved comic':'Comic preview'}</p>
+                    {comic ? <img className="drama-comic-image" src={comic.url} alt={`Comic of ${story.title}, in ${scenes.length} scenes. The full scene descriptions and dialogue are in the script below.`}/>
+                        : failure ? <div className="drama-comic-placeholder"><p role="status">{failure}</p>{!outdated&&<button type="button" className="outline-button" onClick={()=>setAttempt(n=>n+1)}>Try loading the comic again</button>}</div>
+                        : <p className="drama-comic-placeholder" role="status">Putting your scenes together…</p>}
+                    <details open={scriptOpen||Boolean(failure)} onToggle={e=>{if(!failure)setScriptOpen(e.currentTarget.open);}} className="drama-comic-script">
+                        <summary>Read the scene descriptions and script</summary>
+                        <p className="drama-cast-list"><b>Cast: </b>{story.characterSnapshots.map(c=>c.name).join(', ')}</p>
+                        {scenes.map((scene,index)=><section key={scene.id}>
+                            <h3>{sceneTitle(index,scene.name)}</h3>
+                            {!comic&&<DramaScenePreview scene={scene} characters={story.characterSnapshots} topicId={story.canvas.adventureTopic}/>}
+                            {sceneSettingText(scene)&&<p className="drama-script-direction">{sceneSettingText(scene)}</p>}
+                            {scene.notes&&<p className="drama-script-direction">[{scene.notes}]</p>}
+                            {scene.lines.filter(line=>line.text.trim()).map(line=><p key={line.id} className={line.kind==='action'?'drama-script-direction':'drama-script-dialogue'}>{line.kind==='action'?`[${line.text}]`: <><b>{story.characterSnapshots.find(c=>c.id===line.characterId)?.name}{line.kind==='thought'?' thinks':' says'}: </b>{line.text}</>}</p>)}
+                            {scene.sceneDescription?.trim()&&<p className="drama-script-description">{scene.sceneDescription}</p>}
+                        </section>)}
+                    </details>
+                </article>
+            </div>
             <aside>
                 <Bear variant="review" pose="cagent-celebrate-v2.webp" responsePose="cagent-director-v2.webp" message={comic?.archived?'Your drama comic is saved. Read it aloud and bring your characters to life!':'Look through your comic. Are the scenes in the right order? When you’re happy with it, save it to your writing map.'}/>
                 <section className="cream-panel final-check">
-                    {!comic?.archived&&problems.map(p=><p className="error-text" key={p}>{p}</p>)}
-                    {FEATURES.dramaVideo&&<DramaVideoPanel storyId={story.id}/>}
-                    <button type='button' className='outline-button' disabled={savingFilm||publishing||!isPlayableStory(story)} onClick={()=>void openFilm()}><Theater size={16}/>{savingFilm?'Saving your drama…':'Play Drama Animation'}</button>
-                    {comic?.archived&&<a className="outline-button" href={endpoint+'?download=1'}><Download size={16}/>Download comic</a>}
-                    <button type="button" className="outline-button" onClick={download}><Download size={16}/>Download script</button>
-                    <button type="button" className="outline-button" disabled={!comic} onClick={()=>window.print()}><Printer size={16}/>Print comic</button>
                     <button type="button" className="text-button" disabled={publishing} onClick={()=>void onBack().catch(e=>toast.error(e.message))}>← Keep editing</button>
                     {!comic?.archived&&<button type="button" className="purple-button" disabled={!comic||publishing||newTitle!==null||!!problems.length} onClick={()=>void onPublish()}><Theater size={17}/>{publishing?'Saving your drama…':'Save Comic to My Writing Map'}</button>}
+                    {!comic?.archived&&problems.map(p=><p className="error-text" key={p}>{p}</p>)}
                 </section>
             </aside>
         </div>
-        {animationStory&&<Modal title={animationStory.title || 'My drama'} wide onClose={()=>setAnimationStory(null)}><StoryAnimation author={author} story={animationStory} autoPlay/></Modal>}
     </div>;
 }

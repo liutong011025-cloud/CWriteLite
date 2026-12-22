@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useRef, useState } from 'react';
-import { Check, PencilLine, Sparkles, X } from 'lucide-react';
+import { Check, Play, PencilLine, Sparkles, X } from 'lucide-react';
 import { MAX_TRACKED_CHANGES, REVIEW_BATCH_SIZE, reviewSentences, type ReviewSentence, type ReviewWork, type TrackedChange } from '@/lib/teacher-revision';
 import TeacherDramaWriting from './teacher-drama-writing';
 import TeacherFeedbackInput from './teacher-feedback-input';
@@ -86,13 +86,24 @@ export default function TeacherWorkReview({work,author}:{work:Work;author?:strin
     setSelected(null);
   }
 
-  return <div className="teacher-grid teacher-review-grid">
+  const playable = work.status === 'published' && isPlayableStory(work);
+  return <>
+    <div className="teacher-row">
+      <h1>{work.title}</h1>
+      {playable && <button className="teacher-video-play" type="button" aria-expanded={animationOpen} aria-controls={animationOpen ? 'teacher-story-animation' : undefined}
+          onClick={() => setAnimationOpen(open => !open)}>
+          {animationOpen ? 'Close video' : <><Play size={17} aria-hidden="true"/> Play</>}
+        </button>}
+    </div>
+    <p>{author} · {work.status}</p>
+    <div className="teacher-grid teacher-review-grid">
     <section aria-labelledby="student-writing-title">
       <h2 id="student-writing-title">Student writing</h2>
       <div className="teacher-tabs">
         <button type="button" onClick={()=>setMode('overview')} aria-pressed={mode==='overview'}>Overview</button>
         <button type="button" onClick={()=>setMode('track')} aria-pressed={mode==='track'}>Track Changes{accepted.length>0&&` · ${accepted.length}`}</button>
       </div>
+      {playable && animationOpen && <div id="teacher-story-animation"><StoryAnimation author={author} story={work} autoPlay /></div>}
       {mode==='overview' ? (scenes?.length ? <TeacherDramaWriting scenes={scenes} cast={work.characterSnapshots||[]} topicId={work.canvas?.adventureTopic} publishedWorkId={work.status==='published'?work.id:undefined}/>
         : <div className="teacher-review-prose">{text?text.split(/\n\s*\n/).map((paragraph,i)=><p key={i}>{paragraph}</p>):<p>No writing yet.</p>}</div>) :
         <div className="teacher-track-list">
@@ -119,16 +130,6 @@ export default function TeacherWorkReview({work,author}:{work:Work;author?:strin
             </article>;
           })}
         </div>}
-      {mode === 'overview' && work.status === 'published' && isPlayableStory(work) &&
-        <div>
-          <div className="teacher-tabs">
-            <button type="button" aria-expanded={animationOpen} aria-controls={animationOpen ? 'teacher-story-animation' : undefined}
-              onClick={() => setAnimationOpen(open => !open)}>
-              {animationOpen ? 'Hide animation' : 'Play animation'}
-            </button>
-          </div>
-          {animationOpen && <div id="teacher-story-animation"><StoryAnimation author={author} story={work} autoPlay /></div>}
-        </div>}
     </section>
     <section aria-labelledby="teacher-feedback-title">
       <h2 id="teacher-feedback-title">Teacher feedback</h2>
@@ -149,5 +150,6 @@ export default function TeacherWorkReview({work,author}:{work:Work;author?:strin
       {work.status!=='published'&&<p>Feedback can be sent once this work is published.</p>}
       {notice&&<p role="status" className="teacher-notice">{notice}</p>}
     </section>
-  </div>;
+    </div>
+  </>;
 }
