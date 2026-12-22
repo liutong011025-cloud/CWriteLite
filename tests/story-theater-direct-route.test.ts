@@ -47,7 +47,7 @@ function loadDirectRoute(options: {
       status: 'published',
       stage: 'finish',
       title: 'Starlight Adventure',
-      sections: ['Bob stood nearby as Alice stepped into the forest. "Let us explore!"', 'Bob smiled warmly.'],
+      sections: ['Bob stood nearby as Alice stepped into the forest. "Let us explore!"', 'Bob smiled warmly in the classroom.'],
       content: '',
       canvas: { writingType: 'story', nodes: [] },
       characterIds: ['c_alice', 'c_bob'],
@@ -192,12 +192,26 @@ function loadDirectRoute(options: {
   };
 }
 
+test('the director cannot substitute an unrelated catalog location outside the shortlist', async () => {
+  const ctx = loadDirectRoute({
+    chatHandler: async () => JSON.stringify({
+      scenes: [{ sceneId: 'scene-0', locationId: 'ocean' }],
+      cues: [{}, {}, {}],
+    }),
+  });
+  const response = await ctx.post({ kind: 'plan', storyId: 'story_alice_1' });
+  const { timeline } = await response.json();
+  assert.equal(timeline.source, 'ai');
+  assert.equal(timeline.scenes[0].locationId, 'enchanted-forest');
+});
+
 test('POST plan claims before billing, sends rich structured context, persists AI timeline, and repeat POST is idempotent without re-calling LLM', async () => {
   let capturedPrompt: { messages?: Array<{ role: string; content: string }> } | null = null;
   const ctx = loadDirectRoute({
     chatHandler: async (opts) => {
       capturedPrompt = opts as { messages?: Array<{ role: string; content: string }> };
       return JSON.stringify({
+        narrativeStyle: 'dialogue',
         audioMood: 'playful',
         scenes: [
           {
@@ -239,6 +253,7 @@ test('POST plan claims before billing, sends rich structured context, persists A
   assert.equal(firstBody.timeline.catalogVersion, storyPerformance.SCENE_CATALOG_VERSION);
   assert.equal(firstBody.timeline.subtitleMode, 'auto_smart');
   assert.equal(firstBody.timeline.audioMood, 'playful');
+  assert.equal(firstBody.timeline.narrativeStyle, 'dialogue');
   assert.equal(firstBody.timeline.scenes[0].locationId, 'enchanted-forest');
   assert.equal(firstBody.timeline.scenes[0].bg, '/scenes/v3/enchanted-forest/sunset.webp');
   assert.deepEqual(firstBody.timeline.scenes[0].accents, ['autumn_leaves']);

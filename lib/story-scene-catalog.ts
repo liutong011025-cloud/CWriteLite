@@ -1,6 +1,6 @@
 import type { AudioMood } from './story-performance';
 
-export const SCENE_CATALOG_VERSION = 'v3-phase1';
+export const SCENE_CATALOG_VERSION = 'v3-phase2';
 
 export const SCENE_REALMS = ['outdoor', 'indoor', 'underwater', 'space'] as const;
 export type SceneRealm = (typeof SCENE_REALMS)[number];
@@ -71,11 +71,24 @@ export type RankedSceneCandidate = {
   matchedTerms: string[];
 };
 
-/**
- * Unified v3 Scene Catalog (Phase 1):
- * - 6 newly illustrated 1080p WebP locations (4 outdoor x 3 lighting keys + 2 indoor with window masks)
- * - All 8 existing adventure/farm scenes preserved for 100% backward compatibility.
- */
+function illustratedScene(
+  id: string, label: string, labelZh: string, category: SceneCatalogCategory,
+  realm: SceneRealm, moods: AudioMood[], en: string[], zh: string[],
+  windowRect?: SceneWindowRect,
+): SceneCatalogEntry {
+  const base = `/scenes/v3/${id}`;
+  return {
+    id, label, labelZh, category, realm, moods, keywords: { en, zh }, tags: [label.toLowerCase()],
+    keys: {
+      day: `${base}/day.webp`,
+      ...(realm === 'outdoor' ? { sunset: `${base}/sunset.webp`, night: `${base}/night.webp` } : {}),
+    },
+    ...(windowRect ? { windowMask: { windowRect } } : {}),
+    allowedByTime: realm === 'space' ? ['night'] : SCENE_TIMES_OF_DAY,
+    accents: realm === 'space' ? [] : SCENE_ACCENTS,
+  };
+}
+
 export const SCENE_CATALOG_V3: readonly SceneCatalogEntry[] = [
   // === Phase 1: 4 Outdoor Locations (1080p WebP x day/sunset/night) ===
   {
@@ -84,7 +97,7 @@ export const SCENE_CATALOG_V3: readonly SceneCatalogEntry[] = [
     labelZh: '校園操場',
     category: 'school',
     realm: 'outdoor',
-    tags: ['school', 'playground', 'courtyard', 'recess', 'swings', 'campus', 'outdoor'],
+    tags: ['school', 'playground', 'recess', 'swings', 'campus', 'outdoor'],
     keywords: {
       en: [
         'playground',
@@ -94,7 +107,7 @@ export const SCENE_CATALOG_V3: readonly SceneCatalogEntry[] = [
         'swing',
         'swings',
         'slide',
-        'courtyard',
+        'school courtyard',
         'campus',
         'basketball',
         'track',
@@ -190,7 +203,7 @@ export const SCENE_CATALOG_V3: readonly SceneCatalogEntry[] = [
     labelZh: '魔法城堡',
     category: 'fantasy',
     realm: 'outdoor',
-    tags: ['castle', 'palace', 'kingdom', 'fairytale', 'magic', 'tower', 'courtyard', 'royal'],
+    tags: ['castle', 'palace', 'kingdom', 'fairytale', 'magic', 'tower', 'royal courtyard', 'royal'],
     keywords: {
       en: [
         'castle',
@@ -299,6 +312,43 @@ export const SCENE_CATALOG_V3: readonly SceneCatalogEntry[] = [
     allowedByTime: ['day', 'sunset', 'night'],
     accents: ['autumn_leaves', 'cherry_blossoms', 'fireflies'],
   },
+
+  illustratedScene('city-park', 'City Park', '公園遊樂場', 'civic', 'outdoor', ['gentle', 'playful'],
+    ['park', 'city park', 'public garden', 'sandbox', 'picnic', 'seesaw', 'play area'],
+    ['公園', '公园', '遊樂場', '游乐场', '野餐', '沙池', '蹺蹺板']),
+  illustratedScene('town-street', 'Town Street', '小鎮街道', 'civic', 'outdoor', ['gentle', 'playful', 'tense'],
+    ['town', 'street', 'shop', 'market', 'bakery', 'alley', 'sidewalk', 'store'],
+    ['小鎮', '小镇', '街道', '街上', '商店', '市集', '市場', '小店', '麵包店']),
+  illustratedScene('train-station', 'Train Station', '火車站月台', 'civic', 'outdoor', ['tense', 'triumphant'],
+    ['train', 'railway', 'train station', 'platform', 'station', 'railroad', 'locomotive'],
+    ['火車站', '火车站', '火車', '列車', '月台', '站台', '鐵路', '高鐵']),
+  illustratedScene('mountain-summit', 'Mountain Summit', '山頂雲海', 'nature', 'outdoor', ['triumphant', 'gentle', 'mysterious'],
+    ['mountain', 'summit', 'peak', 'hilltop', 'sea of clouds', 'ridge', 'hike'],
+    ['山頂', '山顶', '山峰', '登山', '爬山', '雲海', '云海', '山脊', '高山']),
+  illustratedScene('campsite-river', 'Riverside Campsite', '河邊營地', 'nature', 'outdoor', ['gentle', 'playful', 'mysterious'],
+    ['camp', 'campsite', 'campfire', 'tent', 'riverbank', 'river', 'riverside', 'stream'],
+    ['河邊', '河边', '河畔', '小溪', '營地', '露營', '露营', '帳篷', '營火', '篝火']),
+  illustratedScene('treehouse-hideout', 'Treehouse Hideout', '樹屋秘密基地', 'fantasy', 'outdoor', ['playful', 'mysterious', 'tense'],
+    ['treehouse', 'tree house', 'hideout', 'secret base', 'clubhouse', 'rope ladder'],
+    ['樹屋', '树屋', '秘密基地', '藏身處', '繩梯', '秘密小屋']),
+  illustratedScene('cozy-living-room', 'Cozy Living Room', '溫馨客廳', 'home', 'indoor', ['gentle', 'playful'],
+    ['living room', 'sitting room', 'lounge', 'sofa', 'couch', 'at home', 'television'],
+    ['客廳', '客厅', '沙發', '沙发', '在家', '家中', '電視機'], { x: .15, y: .09, w: .23, h: .32 }),
+  illustratedScene('family-kitchen', 'Family Kitchen', '家庭廚房', 'home', 'indoor', ['gentle', 'playful'],
+    ['kitchen', 'dining room', 'dining table', 'stove', 'oven', 'cook', 'baking', 'breakfast'],
+    ['廚房', '厨房', '餐廳', '餐桌', '煮飯', '烤箱', '早餐', '做菜'], { x: .045, y: .055, w: .265, h: .23 }),
+  illustratedScene('school-library', 'School Library', '學校圖書館', 'school', 'indoor', ['gentle', 'mysterious'],
+    ['library', 'school library', 'librarian', 'bookshelves', 'reading room', 'borrow books'],
+    ['圖書館', '图书馆', '圖書室', '借書', '閱覽室', '書架'], { x: .045, y: .055, w: .32, h: .3 }),
+  illustratedScene('science-lab', 'Science Lab', '科學實驗室', 'school', 'indoor', ['mysterious', 'tense', 'triumphant'],
+    ['lab', 'laboratory', 'science lab', 'experiment', 'test tube', 'microscope', 'beaker'],
+    ['實驗室', '实验室', '科學室', '試管', '顯微鏡', '做實驗', '燒杯'], { x: .075, y: .085, w: .29, h: .26 }),
+  illustratedScene('warm-storybook-desk', 'Storybook Desk', '溫馨書桌', 'home', 'indoor', ['gentle'],
+    ['writing desk', 'diary', 'journal', 'letter', 'book report', 'storybook', 'notebook'],
+    ['書桌', '书桌', '日記', '日记', '書信', '寫信', '讀後感', '读后感', '書頁']),
+  illustratedScene('starlight-clouds', 'Starlight Clouds', '星空雲端', 'space', 'space', ['gentle', 'mysterious'],
+    ['starlight', 'dreamland', 'above the clouds', 'starry sky', 'constellation', 'milky way'],
+    ['星空', '雲端', '云端', '夢境', '夢鄉', '星光', '星座', '星河']),
 
   // === Legacy Adventure & Farm Scenes (Preserved for 100% backward compatibility) ===
   {
@@ -415,10 +465,10 @@ export const SCENE_CATALOG_V3: readonly SceneCatalogEntry[] = [
     labelZh: '恐龍與自然博物館',
     category: 'civic',
     realm: 'indoor',
-    tags: ['museum', 'dinosaur', 'fossil', 'gallery', 'exhibit', 'indoor'],
+    tags: ['museum', 'fossil', 'gallery', 'exhibit', 'indoor'],
     keywords: {
-      en: ['museum', 'dinosaur', 'dinosaurs', 'fossil', 'fossils', 'exhibit', 'gallery', 'statue', 'skeleton', 'artifact'],
-      zh: ['博物館', '恐龍', '化石', '展覽', '展館', '畫廊', '雕像'],
+      en: ['museum', 'dinosaur exhibit', 'dinosaur skeleton', 'fossil', 'exhibit', 'gallery', 'statue', 'skeleton', 'artifact'],
+      zh: ['博物館', '恐龍展', '化石', '展覽', '展館', '畫廊', '雕像'],
     },
     moods: ['mysterious', 'playful', 'gentle'],
     keys: {
@@ -775,26 +825,65 @@ export function rankSceneCandidatesForScene(params: {
 
   const maxDirectScore = Math.max(0, ...rawScored.map((s) => s.directKeywordScore));
   const hasExplicitNewLocation = maxDirectScore >= 4.0;
+  const strongest = rawScored.reduce((best, item) =>
+    (hasExplicitNewLocation ? item.directKeywordScore > best.directKeywordScore : item.score > best.score)
+      ? item : best);
+  const anchor = hasExplicitNewLocation ? strongest.entry : prevEntry ?? (strongest.score ? strongest.entry : undefined);
+  let realm = anchor?.realm;
+  let category = anchor?.category;
+  let mood: AudioMood | undefined;
+  if (!hasExplicitNewLocation) {
+    if (/\b(courtyard|backyard|patio|orchard|garden)\b|庭院|院子|天井|花園/i.test(primarySample)) {
+      realm = 'outdoor';
+      category = 'civic';
+      mood = 'gentle';
+    } else if (/\b(valley|dinosaur|prehistoric|canyon|wilderness|ravine)\b|恐龍|恐龙|山谷|峽谷|荒野/i.test(primarySample)) {
+      realm = 'outdoor';
+      category = 'nature';
+      mood = 'mysterious';
+    } else if (/\b(indoors|apartment|cottage|grandma's house|attic)\b|屋內|室內|家裡|婆婆家|閣樓/i.test(primarySample)) {
+      realm = 'indoor';
+      category = 'home';
+      mood = 'gentle';
+    } else if (/\b(nebula|asteroid|interstellar|cosmic)\b|星雲|星際|隕石/i.test(primarySample)) {
+      realm = 'space';
+      category = 'space';
+      mood = 'mysterious';
+    }
+  }
+  mood ??= /danger|fear|危險|害怕/i.test(primarySample) ? 'tense'
+    : /laugh|joy|開心|歡笑/i.test(primarySample) ? 'playful'
+    : /quiet|peaceful|安靜|寧靜/i.test(primarySample) ? 'gentle' : undefined;
 
+  const related = realm === 'space' ? ['fantasy', 'adventure'] : realm === 'underwater' ? ['coastal', 'nature'] : [];
+  const neutralLocations = ['enchanted-forest', 'warm-storybook-desk', 'city-park', 'starlight-clouds'];
   const finalScored = rawScored.map((item) => {
     let continuityBonus = 0;
     if (prevEntry) {
       if (item.entry.id === prevEntry.id) {
         // Carry strong continuity when current scene does not name a new location;
         // still keep previous location in Top-4 as a coherent anchor when transitioning.
-        continuityBonus = hasExplicitNewLocation ? 1.2 : 6.0;
+        continuityBonus = hasExplicitNewLocation || realm !== prevEntry.realm || category !== prevEntry.category ? 1.2 : 6.0;
       } else if (item.entry.category === prevEntry.category) {
         continuityBonus = 0.6;
       }
     }
+    const semanticScore = (item.entry.realm === realm ? 2 : related.includes(item.entry.category) ? 1 : 0)
+      + (item.entry.category === category ? 1.6 : 0)
+      + (mood && item.entry.moods.includes(mood) ? 0.8 : 0)
+      + (anchor && item.entry.moods.some(value => anchor.moods.includes(value)) ? 0.3 : 0);
     return {
       ...item,
-      score: Number((item.score + continuityBonus).toFixed(2)),
+      score: Number((item.score + continuityBonus + semanticScore).toFixed(2)),
     };
   });
 
   finalScored.sort((a, b) => {
     if (b.score !== a.score) return b.score - a.score;
+    if (!realm) {
+      const priority = (id: string) => neutralLocations.includes(id) ? neutralLocations.indexOf(id) : neutralLocations.length;
+      return priority(a.entry.id) - priority(b.entry.id);
+    }
     return SCENE_CATALOG_V3.indexOf(a.entry) - SCENE_CATALOG_V3.indexOf(b.entry);
   });
 

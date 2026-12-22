@@ -208,7 +208,26 @@ export type SceneDirection = {
   accents?: SceneAccent[] | null;
 };
 
+export const NARRATIVE_STYLES = ['dialogue', 'scenic', 'monologue', 'adventure'] as const;
+export type NarrativeStyle = (typeof NARRATIVE_STYLES)[number];
+
+function readStyle(value: unknown): NarrativeStyle | undefined {
+  return NARRATIVE_STYLES.find(style => style === value);
+}
+
+export function inferNarrativeStyle(panels: readonly CanonicalPanel[], title = ''): NarrativeStyle {
+  const text = [title, ...panels.map(panel => panel.caption)].join(' ');
+  const dialogue = panels.filter(panel => panel.kind === 'dialogue');
+  if (new Set(dialogue.map(panel => panel.speakerId).filter(Boolean)).size > 1) return 'dialogue';
+  if (/日記|日记|讀後感|读后感|親愛的|亲爱的|敬愛的|寫給|來信|\b(dear|diary|book report|reflection|yours sincerely)\b/i.test(text)) return 'monologue';
+  if (/冒險|冒险|探險|太空|宇宙|恐龍|恐龙|飛船|拯救|勇士|\b(adventure|spaceship|galaxy|dinosaur|rescue|quest|rocket)\b/i.test(text)) return 'adventure';
+  if (dialogue.length || /[「“"][^」”"]+[」”"]/.test(text)) return 'dialogue';
+  if (/遊記|游记|風景|风景|景色|山頂|雲海|海邊|海灘|山谷|日落|日出|瀑布|湖面|\b(landscape|sunset|sunrise|mountain|summit|beach|valley|scenery|travelogue|waterfall)\b/i.test(text)) return 'scenic';
+  return panels.some(panel => panel.kind === 'thought') || /我|\b(I|my|me)\b/i.test(text) ? 'monologue' : 'adventure';
+}
+
 export type DirectorPlan = {
+  narrativeStyle?: NarrativeStyle;
   audioMood: AudioMood;
   scenes: SceneDirection[];
   cues: CueDirection[];
@@ -358,6 +377,7 @@ export type PerformanceCue = {
 };
 
 export type PerformanceTimeline = {
+  narrativeStyle: NarrativeStyle;
   version: number;
   catalogVersion: string;
   seed: number;
@@ -380,6 +400,7 @@ export type PerformanceTimeline = {
 };
 
 export type AiDirectorSceneCandidate = {
+  moods: readonly AudioMood[];
   id: string;
   label: string;
   labelZh: string;
@@ -948,7 +969,7 @@ export function buildCanonicalPanels(
     const bg = lockedBg || matchScenicAssetBackground(text);
     const backgroundLocked = Boolean(lockedBg);
 
-    const segments = text.split(/(\u201c[^\u201d]+\u201d|"[^"]+")/g);
+    const segments = text.split(/(“[^”]+”|"[^"]+"|「[^」]+」|『[^』]+』)/g);
     const parsedEntries: Array<{ caption: string; speaker?: CastMember }> = [];
 
     for (let i = 0; i < segments.length; i++) {
@@ -1083,6 +1104,7 @@ export function buildAiDirectorPayload(
       currentBackground: first.background,
       backgroundLocked: first.backgroundLocked,
       locationCandidates: ranked.map((r) => ({
+        moods: r.entry.moods,
         id: r.entry.id,
         label: r.entry.label,
         labelZh: r.entry.labelZh,
@@ -1143,6 +1165,7 @@ export function computeStoryPerformanceHash(
   const canonicalPayload = {
     v: PERFORMANCE_HASH_VERSION,
     schema: PERFORMANCE_SCHEMA_VERSION,
+    catalog: SCENE_CATALOG_VERSION,
     title: (story.title || '').trim(),
     mode: panels[0]?.mode ?? (canvas.writingType === 'drama' ? 'drama' : 'story'),
     topic: canvas.adventureTopic || '',
@@ -1360,6 +1383,7 @@ export function sanitizeCueDirection(raw: unknown, panel?: CanonicalPanel): CueD
 export function parseAiDirectorReply(
   reply: string,
   panels: ReadonlyArray<CanonicalPanel>,
+  title = '',
 ): DirectorPlan | null {
   const trimmed = reply.trim();
   if (!trimmed) return null;
@@ -1395,8 +1419,9 @@ export function parseAiDirectorReply(
   // Legacy array-of-tuples format compatibility
   if (Array.isArray(parsed)) {
     if (parsed.length !== panels.length) return null;
-    const fallback = buildFallbackDirectorPlan(panels);
+    const fallback = buildFallbackDirectorPlan(panels, title);
     return {
+      narrativeStyle: fallback.narrativeStyle,
       audioMood: fallback.audioMood,
       scenes: fallback.scenes,
       cues: parsed.map((row, idx) => ({
@@ -1410,7 +1435,7 @@ export function parseAiDirectorReply(
   const root = parsed as Record<string, unknown>;
   if (!Array.isArray(root.cues) || root.cues.length !== panels.length) return null;
 
-  const fallback = buildFallbackDirectorPlan(panels);
+  const fallback = buildFallbackDirectorPlan(panels, title);
   const rawScenes = Array.isArray(root.scenes) ? root.scenes : [];
   const rawSceneById = new Map<string, Record<string, unknown>>();
   for (const item of rawScenes) {
@@ -1474,6 +1499,7 @@ export function parseAiDirectorReply(
   });
 
   return {
+    narrativeStyle: readStyle(root.narrativeStyle) ?? fallback.narrativeStyle,
     audioMood: normalizeAudioMood(root.audioMood, fallback.audioMood),
     scenes,
     cues,
@@ -1516,7 +1542,7 @@ function inferListenerReaction(
  * (camera shots/pan/shake, scene transitions, atmospheric lighting, listener reactions,
  * dynamic audio mood, and procedural SFX).
  */
-export function buildFallbackDirectorPlan(panels: ReadonlyArray<CanonicalPanel>): DirectorPlan {
+export function buildFallbackDirectorPlan(panels: ReadonlyArray<CanonicalPanel>, title = ''): DirectorPlan {
   const seenSpeakers = new Set<string>();
   const sceneIds: string[] = [];
   const scenePanelsMap = new Map<string, CanonicalPanel[]>();
@@ -1668,6 +1694,7 @@ export function buildFallbackDirectorPlan(panels: ReadonlyArray<CanonicalPanel>)
     const matchedEntry = firstPanel?.backgroundLocked
       ? getSceneCatalogEntryByUrl(firstPanel.background)
       : matchBestSceneEntry(joinedText, {
+          title,
           sceneName: firstPanel?.sceneName,
           previousLocationId: prevFallbackLocationId,
         });
@@ -1724,6 +1751,7 @@ export function buildFallbackDirectorPlan(panels: ReadonlyArray<CanonicalPanel>)
   });
 
   return {
+    narrativeStyle: inferNarrativeStyle(panels, title),
     audioMood: scenes[0]?.audioMood ?? 'gentle',
     scenes,
     cues,
@@ -1744,7 +1772,7 @@ export function buildPerformanceTimeline(params: {
   author?: string;
 }): PerformanceTimeline {
   const { story, panels, source, inputHash, author = '' } = params;
-  const fallbackPlan = buildFallbackDirectorPlan(panels);
+  const fallbackPlan = buildFallbackDirectorPlan(panels, story.title ?? '');
   const fallbackScenesById = new Map(fallbackPlan.scenes.map((sc) => [sc.sceneId, sc]));
   const planScenesById = new Map(
     (params.directorPlan?.scenes ?? fallbackPlan.scenes).map((sc) => [sc.sceneId, sc]),
@@ -2035,6 +2063,7 @@ export function buildPerformanceTimeline(params: {
 
   return {
     version: PERFORMANCE_SCHEMA_VERSION,
+    narrativeStyle: readStyle(params.directorPlan?.narrativeStyle) ?? inferNarrativeStyle(panels, story.title ?? ''),
     catalogVersion: SCENE_CATALOG_VERSION,
     seed: timelineSeed,
     source,
@@ -2159,10 +2188,10 @@ export function validatePerformanceTimeline(raw: unknown): PerformanceTimeline |
     const bg = sanitizeImageSource(sc.bg) || FALLBACK_BACKGROUND;
     const rawLocationId = typeof sc.locationId === 'string' && sc.locationId.trim() ? sc.locationId.trim() : null;
     const catalogEntry =
-      getSceneCatalogEntryById(rawLocationId) ?? getSceneCatalogEntryByUrl(bg);
+      getSceneCatalogEntryByUrl(bg) ?? getSceneCatalogEntryById(rawLocationId);
     const locationId = catalogEntry?.id ?? rawLocationId;
-    const realm = normalizeSceneRealm(sc.realm, catalogEntry?.realm ?? 'outdoor');
-    const windowMask = sanitizeWindowMask(sc.windowMask) ?? catalogEntry?.windowMask;
+    const realm = catalogEntry?.realm ?? normalizeSceneRealm(sc.realm, 'outdoor');
+    const windowMask = catalogEntry ? catalogEntry.windowMask : sanitizeWindowMask(sc.windowMask);
     const hasWindowMask = Boolean(windowMask);
     const defaultTime: SceneTimeOfDay = lighting === 'night_blue' ? 'night' : 'day';
     const timeOfDay = sanitizeTimeOfDayForEntry(
@@ -2327,6 +2356,7 @@ export function validatePerformanceTimeline(raw: unknown): PerformanceTimeline |
 
   return {
     version: obj.version,
+    narrativeStyle: readStyle(obj.narrativeStyle) ?? 'dialogue',
     catalogVersion,
     seed: timelineSeed,
     source: obj.source,

@@ -341,6 +341,17 @@ export function computeCameraTransform(
   const localT = Math.max(0, t - scene.start);
   const sceneDur = Math.max(0.1, scene.end - scene.start);
   const sceneProgress = clamp(localT / sceneDur, 0, 1);
+  if (timeline.narrativeStyle === 'scenic' || timeline.narrativeStyle === 'monologue') {
+    const progress = smooth(sceneProgress);
+    const scenic = timeline.narrativeStyle === 'scenic';
+    return {
+      zoom: 1.04 + progress * (scenic ? 0.06 : 0.02),
+      panX: scenic ? (progress - 0.5) * w * 0.03 : 0,
+      panY: 0,
+      shakeX: 0,
+      shakeY: 0,
+    };
+  }
 
   const curTarget = cueTargetCamera(scene, activeCue, w, h);
   const prevCue =
@@ -377,6 +388,8 @@ export function computeCameraTransform(
     shakeY = Math.cos(t * 17) * 1.1 * s;
   }
 
+  shakeX = clamp(shakeX, -maxPanX - panX, maxPanX - panX);
+  shakeY = clamp(shakeY, -maxPanY - panY, maxPanY - panY);
   return { zoom, panX, panY, shakeX, shakeY };
 }
 
@@ -1438,7 +1451,13 @@ function drawActors(
   const s = computeRendererScale(w, h);
   const metrics = getRendererMetrics(w, h);
   const actorBoxes = new Map<string, ActorRenderBox>();
-  const actors = scene.actors;
+  const monologue = timeline.narrativeStyle === 'monologue';
+  const narrator = scene.actors.find(actor => actor.id === activeCue?.speakerId) ?? scene.actors[0];
+  const actors = monologue && narrator
+    ? [{ ...narrator, x: 23, y: 78, flipped: false }]
+    : timeline.narrativeStyle === 'scenic'
+      ? scene.actors.filter(actor => actor.id === activeCue?.speakerId)
+      : scene.actors;
   const reactionsByActor = new Map<string, ActorReaction>();
   if (activeCue?.reactions) {
     for (const r of activeCue.reactions) {
@@ -1456,7 +1475,7 @@ function drawActors(
 
   for (const { actor, idx, speakW } of ordered) {
     const isSpeaker = Boolean(activeCue && activeCue.speakerId === actor.id);
-    const reaction = !isSpeaker ? reactionsByActor.get(actor.id) : undefined;
+    const reaction = !monologue && !isSpeaker ? reactionsByActor.get(actor.id) : undefined;
     const cueElapsed = activeCue ? Math.max(0, t - activeCue.start) : 0;
 
     const overrideEmotion: TheaterEmotionPose | undefined = isSpeaker
@@ -1467,7 +1486,7 @@ function drawActors(
       : reaction
         ? reaction.acting.motion
         : 'none';
-    const overrideEmote: TheaterEmote = isSpeaker
+    const overrideEmote: TheaterEmote = monologue ? 'none' : isSpeaker
       ? activeCue?.acting.emote ?? 'none'
       : reaction?.acting.emote ?? 'none';
 
@@ -1475,11 +1494,11 @@ function drawActors(
       actor,
       localT,
       cueElapsed,
-      speakW,
+      monologue ? 0 : speakW,
       idx,
       s,
-      overrideEmotion,
-      overrideMotion,
+      monologue ? 'idle_calm' : overrideEmotion,
+      monologue ? 'none' : overrideMotion,
       Boolean(reaction),
     );
 
@@ -1743,6 +1762,7 @@ function drawSubtitleBar(
   w: number,
   h: number,
   t: number,
+  reflective: boolean,
 ) {
   const s = computeRendererScale(w, h);
   const metrics = getRendererMetrics(w, h);
@@ -1768,13 +1788,13 @@ function drawSubtitleBar(
   const y = h - boxH - 26 * s;
 
   drawRoundedRect(ctx, x, y, boxW, boxH, 16 * s);
-  ctx.fillStyle = 'rgba(20, 32, 26, 0.84)';
+  ctx.fillStyle = reflective ? 'rgba(255, 244, 219, 0.94)' : 'rgba(20, 32, 26, 0.84)';
   ctx.fill();
   ctx.strokeStyle = 'rgba(244, 230, 194, 0.45)';
   ctx.lineWidth = 1.5 * s;
   ctx.stroke();
 
-  ctx.fillStyle = '#fff9ec';
+  ctx.fillStyle = reflective ? '#503724' : '#fff9ec';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
   lines.forEach((line, idx) => {
@@ -2204,7 +2224,9 @@ export function drawFrame(
     });
   }
 
-  const lightingMood: LightingMood = activeCue?.lighting ?? scene.lighting ?? 'warm_sunlight';
+  const quiet = timeline.narrativeStyle === 'monologue' || timeline.narrativeStyle === 'scenic';
+  const lightingMood: LightingMood = timeline.narrativeStyle === 'monologue' ? 'warm_sunlight'
+    : timeline.narrativeStyle === 'scenic' ? 'neutral' : activeCue?.lighting ?? scene.lighting ?? 'warm_sunlight';
   const focusId = activeCue?.cameraFocusActorId ?? activeCue?.speakerId ?? null;
   const focusBox = focusId ? screenBoxes.get(focusId) : undefined;
   const spotlightPoint = focusBox
@@ -2213,12 +2235,12 @@ export function drawFrame(
   drawLightingAndAtmosphere(ctx, w, h, scene, lightingMood, t, spotlightPoint);
 
   const { showBubble, showSubtitle } = resolveCueCaptionDisplay(activeCue, timeline.subtitleMode);
-  if (activeCue && showBubble) {
+  if (activeCue && showBubble && !quiet) {
     drawSpeechBubble(ctx, activeCue, screenBoxes, w, h, t);
   }
-  if (activeCue && showSubtitle) {
-    drawSubtitleBar(ctx, activeCue, w, h, t);
+  if (activeCue && (quiet || showSubtitle)) {
+    drawSubtitleBar(ctx, activeCue, w, h, t, timeline.narrativeStyle === 'monologue');
   }
 
-  drawSceneBadge(ctx, scene.name, scene, w, h, t);
+  if (!quiet) drawSceneBadge(ctx, scene.name, scene, w, h, t);
 }
