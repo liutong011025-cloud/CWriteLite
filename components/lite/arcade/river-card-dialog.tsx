@@ -62,6 +62,7 @@ export default function RiverCardDialog({ reward, close, inGame = false }: {
         </button>
       </div>
       <section className="field-note">
+        {inGame && reward.id!=='pair' && <Practice card={reward}/>}
         <div className="note-type">{reward.kind}</div>
         <h2 id="river-card-name">{reward.term}</h2>
         <h3>How to use it</h3>
@@ -70,7 +71,6 @@ export default function RiverCardDialog({ reward, close, inGame = false }: {
           <h3><BookOpen size={20} aria-hidden="true" />Story example</h3>
           <p>{reward.example}</p>
         </div>
-        {inGame && reward.id!=='pair' && <Practice card={reward}/>}
       </section>
       <div className="light-controls">
         <div className="face-buttons" role="group" aria-label="Card side">
