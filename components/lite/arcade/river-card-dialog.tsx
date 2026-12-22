@@ -68,7 +68,7 @@ export default function RiverCardDialog({ reward, close, inGame = false }: {
         </button>}
       </div>
       <section className="field-note">
-        {inGame && reward.id!=='pair' && <Practice card={reward}/>}
+        {inGame && reward.id!=='pair' && <Practice onSkip={close} card={reward}/>}
         <div className="note-type">{reward.kind}</div>
         <h2 id="river-card-name">{reward.term}</h2>
         <h3>How to use it</h3>

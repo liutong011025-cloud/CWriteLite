@@ -8,7 +8,7 @@ import './card-practice.css'
 export const RevisionContext = createContext<(work:Story)=>void>(()=>{})
 type Match = {id:string;title:string;index:number;line:number;version:string;published:boolean;original:string;quote:string;focus:string;why:string}
 
-export function Practice({card}:{card:BackpackCard}){
+export function Practice({card,onSkip}:{card:BackpackCard;onSkip:()=>void}){
   const [match,setMatch]=useState<Match|null>()
   const [edit,setEdit]=useState('')
   const [status,setStatus]=useState('')
@@ -61,9 +61,12 @@ export function Practice({card}:{card:BackpackCard}){
       <div className="practice-compose">
         <textarea id="student-rewrite" rows={4} placeholder="Write your version here…" value={edit} disabled={saving} onChange={e=>setEdit(e.target.value)} />
       </div>
-      <button className="practice-save" type="button" disabled={saving||!edit.trim()||edit.trim()===match.quote.trim()} onClick={save}>
+      <div className="practice-actions">
+        <button type="button" className="practice-skip" disabled={saving} onClick={onSkip}>Skip for now</button>
+        <button className="practice-save" type="button" disabled={saving||!edit.trim()||edit.trim()===match.quote.trim()} onClick={save}>
         <Check size={17}/>{saving?'Saving…':match.published?'Save as a new draft':'Update my draft'}
-      </button>
+        </button>
+      </div>
     </>}
     <span role="status">{status}</span>
     {status.startsWith('Could not check')&&<button type="button" onClick={()=>retry(n=>n+1)}>Retry</button>}
@@ -79,7 +82,7 @@ export function CardSpread({card,close}:{card:BackpackCard;close:()=>void}){
         <><img src={backpackCardImage(card.id)} alt=""/><strong>{card.term}</strong><span>{card.meaning}</span></>}
     </div>
     <section className="practice-note">
-      <Practice card={card}/>
+      <Practice onSkip={close} card={card}/>
       <b>{card.kind}</b><h2>{card.term}</h2><p>{card.meaning}</p>
     </section>
     <button type="button" className="practice-next" autoFocus onClick={close}>Continue →</button>

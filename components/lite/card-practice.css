@@ -117,3 +117,13 @@ dialog:has(.practice-spread)::backdrop{background:#102f38ce}
  .river-ui .spread:has(.practice-art) .card-stage {grid-row:2}
  .river-ui .spread:has(.practice-art) .light-controls {grid-row:3}
 }
+.practice-actions { display:flex; flex-wrap:wrap; gap:10px; }
+.practice-actions .practice-save { flex:2 1 auto; }
+.practice .practice-actions .practice-skip {
+  flex:1 1 auto; margin:0; padding:10px 14px; color:#395848;
+  background:#fffdf5; border:2px solid #799986; border-radius:12px;
+  font:800 16px Nunito,sans-serif;
+}
+.practice-actions .practice-skip:hover { background:#e8f2e7; }
+.practice-spread:has(.practice-actions) .practice-next,
+.river-ui .spread:has(.practice-actions) .light-controls { display:none; }
