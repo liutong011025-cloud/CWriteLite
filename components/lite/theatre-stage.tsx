@@ -103,7 +103,7 @@ export function TheatreStage({
       width={CANVAS_WIDTH}
       height={CANVAS_HEIGHT}
       role="img"
-      aria-label={`Animated story theater: ${timeline.title}`}
+      aria-label={`Story video: ${timeline.title}`}
       style={{
         position: 'absolute',
         inset: 0,

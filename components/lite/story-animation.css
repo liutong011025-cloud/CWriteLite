@@ -36,27 +36,6 @@
   pointer-events: none;
 }
 
-.story-animation-scene {
-  position: absolute;
-  z-index: 2;
-  top: .75rem;
-  left: .75rem;
-  display: inline-flex;
-  align-items: center;
-  gap: .4rem;
-  max-width: calc(100% - 1.5rem);
-  padding: .33rem .62rem;
-  border: 1px solid #f2e6c584;
-  border-radius: .48rem;
-  background: #24372de8;
-  color: #fff8e8;
-  font-size: .78rem;
-  font-weight: 750;
-  line-height: 1.3;
-}
-
-.story-animation-scene svg { flex: none; }
-
 .story-animation-actor,
 .story-animation-prop {
   position: absolute;
@@ -202,7 +181,7 @@
 .story-animation .story-animation-controls .story-animation-play { background: #38624d; color: #fffaf0; min-width: 80px; border-color: #38624d; }
 .story-animation .story-animation-controls .story-animation-play:hover { background: #2b503e; }
 
-.story-animation .story-animation-audio-status { margin: 0; padding: 0 .75rem .65rem; color: #665744; font-size: .82rem; text-align: center; }
+.story-animation .story-animation-audio-status:not(:empty) { margin: 0; padding: 0 .75rem .65rem; color: #665744; font-size: .82rem; text-align: center; }
 
 @keyframes story-animation-pan {
   from { transform: scale(1.015) translateX(-.4%); }
@@ -227,7 +206,6 @@
 
 @media (max-width: 420px) {
   .story-animation-stage { min-height: 145px; }
-  .story-animation-scene { top: .45rem; left: .45rem; }
   .story-animation-caption { padding: .58rem .65rem; }
 }
 

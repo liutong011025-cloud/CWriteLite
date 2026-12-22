@@ -4,7 +4,6 @@ import {
   ArrowLeft,
   ArrowRight,
   Boxes,
-  Clapperboard,
   Download,
   Pause,
   Play,
@@ -33,7 +32,7 @@ import {
   probeVideoExportSupport,
   triggerBlobDownload,
 } from '@/lib/story-video-export';
-import { STAGES, type Character, type StoryCanvas } from '@/lib/types';
+import { type Character, type StoryCanvas } from '@/lib/types';
 import { TheatreStage, useStoryScore } from './theatre-stage';
 import { useStoryNarration } from './use-story-narration';
 import './story-animation.css';
@@ -53,9 +52,6 @@ type PlaybackPanel = {
   caption: string;
   voice: number;
   emotion: PerformanceCue['emotion'];
-  sceneNumber: number;
-  partIndex: number;
-  sceneName: string;
   background: string;
   duration: number;
   cast: CanonicalActor[];
@@ -245,9 +241,6 @@ export default function StoryAnimation({
         caption: cue.caption,
         voice: cue.voice,
         emotion: cue.emotion,
-        sceneNumber: scene?.sceneNumber ?? 1,
-        partIndex: scene?.partIndex ?? 0,
-        sceneName: scene?.name ?? `Scene ${index + 1}`,
         background: scene?.bg ?? FALLBACK_BACKGROUND,
         duration: cue.durationMs,
         cast,
@@ -277,7 +270,6 @@ export default function StoryAnimation({
     ];
   }, [activeTimeline, canonicalPanels]);
 
-  const totalSceneCount = activeTimeline?.scenes.length ?? 0;
 
   // Cache voice audio blobs & elements by cue key
   const voiceBlobs = useMemo(() => new Map<string, Promise<Blob | null>>(), [activeTimeline]);
@@ -368,7 +360,6 @@ export default function StoryAnimation({
   const [ended, setEnded] = useState(false);
   const [round, setRound] = useState(0);
   const [readAloud, setReadAloud] = useState(true);
-  const [format, setFormat] = useState('video');
   const [music, setMusic] = useState(true);
 
   const { state: narration, read, pause, reset } = useStoryNarration(cloudEnabled ? cloud : undefined);
@@ -380,8 +371,6 @@ export default function StoryAnimation({
   const narrationPhase = narration?.key === panelKey ? narration.phase : undefined;
 
   useEffect(() => {
-    const support = probeVideoExportSupport();
-    setFormat(support.supported ? support.format.label : 'video');
     if (autoPlay && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       setPlaying(true);
     }
@@ -490,7 +479,7 @@ export default function StoryAnimation({
     if (!activeTimeline || exporting) return;
     const probe = probeVideoExportSupport();
     if (!probe.supported) {
-      setNotice(probe.reason);
+      setNotice('Try a different browser to download your video.');
       return;
     }
 
@@ -498,7 +487,7 @@ export default function StoryAnimation({
     setPlaying(false);
     setNotice('');
     setExporting(true);
-    setExportStatus(`Preparing ${probe.format.label}…`);
+    setExportStatus('Getting your video ready…');
 
     const controller = new AbortController();
     exportAbortRef.current = controller;
@@ -510,15 +499,15 @@ export default function StoryAnimation({
         includeVoice: readAloud,
         fetchVoiceBlob: cloudEnabled && readAloud ? fetchVoiceBlobForCue : undefined,
         signal: controller.signal,
-        onProgress: (_pct, phase) => setExportStatus(phase),
+        onProgress: percent => setExportStatus(`Making your video… ${percent}%`),
       });
       triggerBlobDownload(result.blob, result.filename);
-      setNotice(`Downloaded ${result.filename}`);
+      setNotice('Your video is ready!');
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') {
         setNotice('Video download cancelled.');
       } else {
-        setNotice(error instanceof Error ? error.message : 'Could not export video in this browser.');
+        setNotice('We couldn’t save your video. Please try again.');
       }
     } finally {
       exportAbortRef.current = null;
@@ -539,7 +528,6 @@ export default function StoryAnimation({
   }
 
   if (!panel || !activeTimeline) return null;
-  const stageName = panel.sceneName || STAGES[panel.partIndex] || `Scene ${panel.sceneNumber}`;
 
   return (
     <div className="story-animation" role="region" aria-label="Animated story" onKeyDown={onKeyDown}>
@@ -558,9 +546,6 @@ export default function StoryAnimation({
           <>
             <Scenery source={panel.background} key={panel.background} />
             <span className="story-animation-vignette" aria-hidden="true" />
-            <span className="story-animation-scene">
-              <Clapperboard size={15} aria-hidden="true" /> {stageName}
-            </span>
             <div className="story-animation-figures">
               {panel.props.map((asset, index) => (
                 <StageProp key={asset.id} asset={asset} left={index === 0 ? 12 : 88} />
@@ -603,7 +588,7 @@ export default function StoryAnimation({
           <button type="button" onClick={cancelExport}><X size={16} /> Cancel</button>
         ) : (
           <button type="button" className="story-animation-export" disabled={!ready} onClick={() => void downloadVideo()}>
-            <Download size={17} /> Download {format}
+            <Download size={17} /> Download video
           </button>
         )}
         <details className="story-more" onBlur={event => {
@@ -628,7 +613,7 @@ export default function StoryAnimation({
               setCloudEnabled(value => !value);
               setNotice('');
             }}>
-              {cloudEnabled ? 'Voice: expressive' : 'Voice: device'}
+              {cloudEnabled ? 'Expressive voice' : 'Simple voice'}
             </button>
             <button type="button" aria-pressed={music} disabled={exporting} onClick={() => setMusic(value => !value)}>
               {music ? 'Music on' : 'Music off'}
@@ -640,9 +625,7 @@ export default function StoryAnimation({
       <div className="story-animation-audio-status" role="status">
         {exportStatus || (!ready ? 'Preparing your video…'
           : readAloud && narrationPhase === 'needs-play' ? 'Press Play to hear the story.'
-          : notice || (readAloud && narrationPhase === 'unavailable' ? 'Voice unavailable. Follow the captions.'
-          : panel.bookend ? (cursor ? 'Credits' : 'Opening')
-          : `Scene ${panel.sceneNumber} of ${Math.max(1, totalSceneCount)}`))}
+          : notice || (readAloud && narrationPhase === 'unavailable' ? 'You can read along with the captions.' : ''))}
       </div>
     </div>
   );
