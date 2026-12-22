@@ -1,5 +1,5 @@
 'use client'
-import {BookOpen, Lightbulb, PencilLine, Check, ChevronDown} from 'lucide-react'
+import {BookOpen, Lightbulb, PencilLine, Check, Ellipsis} from 'lucide-react'
 import {createContext,useContext,useEffect,useState} from 'react'
 import {backpackCardImage,type BackpackCard} from '@/lib/backpack-cards'
 import type {Story} from '@/lib/types'
@@ -13,7 +13,6 @@ export function Practice({card}:{card:BackpackCard}){
   const [edit,setEdit]=useState('')
   const [status,setStatus]=useState('')
   const [saving,setSaving]=useState(false)
-  const [showCard,setShowCard]=useState(false)
   const [saved,setSaved]=useState(false)
   const [attempt,retry]=useState(0)
   const update=useContext(RevisionContext)
@@ -61,12 +60,7 @@ export function Practice({card}:{card:BackpackCard}){
       <label className="practice-label" htmlFor="student-rewrite">Rewrite the sentence in your own words</label>
       <div className="practice-compose">
         <textarea id="student-rewrite" rows={4} placeholder="Write your version here…" value={edit} disabled={saving} onChange={e=>setEdit(e.target.value)} />
-        <button type="button" className="practice-mini" aria-expanded={showCard} onClick={()=>setShowCard(v=>!v)}>
-          <img src={backpackCardImage(card.id)} alt=""/>
-          <span>{card.term}</span><ChevronDown size={15}/>
-        </button>
       </div>
-      {showCard && <div className="practice-hint">{card.meaning}</div>}
       <button className="practice-save" type="button" disabled={saving||!edit.trim()||edit.trim()===match.quote.trim()} onClick={save}>
         <Check size={17}/>{saving?'Saving…':match.published?'Save as a new draft':'Update my draft'}
       </button>
@@ -77,13 +71,13 @@ export function Practice({card}:{card:BackpackCard}){
 }
 
 export function CardSpread({card,close}:{card:BackpackCard;close:()=>void}){
-  const [back,flip]=useState(false)
-  const [manual,setManual]=useState(false)
-  useEffect(()=>{if(manual)return;const timer=setTimeout(()=>flip(true),2400);return ()=>clearTimeout(timer)},[manual])
+  const [more,setMore]=useState(false)
   return <div className="practice-spread">
-    <button type="button" className="practice-face" aria-label="Flip card" aria-pressed={back} onClick={()=>{setManual(true);flip(!back)}}>
-      {back?<><strong>{card.kind}</strong><span>{card.example}</span></>:<><img src={backpackCardImage(card.id)} alt=""/><strong>{card.term}</strong></>}
-    </button>
+    <div className="practice-face">
+      <button className="card-more" type="button" aria-label="Card example" aria-expanded={more} onClick={()=>setMore(!more)}><Ellipsis/></button>
+      {more ? <><strong>{card.term}</strong><span>{card.example}</span></> :
+        <><img src={backpackCardImage(card.id)} alt=""/><strong>{card.term}</strong><span>{card.meaning}</span></>}
+    </div>
     <section className="practice-note">
       <Practice card={card}/>
       <b>{card.kind}</b><h2>{card.term}</h2><p>{card.meaning}</p>

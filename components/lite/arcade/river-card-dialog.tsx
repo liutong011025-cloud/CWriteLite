@@ -2,7 +2,7 @@
 
 import {Practice} from '../card-practice'
 import { useEffect, useRef, useState } from 'react'
-import { ArrowRight, BookOpen } from 'lucide-react'
+import { ArrowRight, BookOpen, Ellipsis } from 'lucide-react'
 import { riverArt, riverCards, type RiverCard } from '@/lib/arcade-cards'
 import './river-adventure.css'
 
@@ -23,7 +23,9 @@ export default function RiverCardDialog({ reward, close, inGame = false }: {
 }) {
   const faces = reward.id === 'pair' ? [riverCards[0][0], riverCards[0][1]] : [reward]
   const dialog = useRef<HTMLDialogElement>(null)
-  const [back, setBack] = useState(false)
+  const practice = inGame && reward.kind === 'Writing move'
+  const [more,setMore] = useState(false)
+  const [back, setBack] = useState(practice)
   const [reading, setReading] = useState(false)
   const latestClose = useRef(close)
   latestClose.current = close
@@ -35,11 +37,11 @@ export default function RiverCardDialog({ reward, close, inGame = false }: {
   }, [])
 
   useEffect(() => {
-    if (reading) return
+    if (reading || practice) return
     const flip = window.setTimeout(() => setBack(true), 2400)
     const next = inGame && reward.id==='pair' ? window.setTimeout(() => latestClose.current(), 10000) : undefined
     return () => { window.clearTimeout(flip); window.clearTimeout(next) }
-  }, [inGame, reading, reward.id])
+  }, [inGame, reading, reward.id, practice])
 
   function turn(reverse: boolean) {
     setReading(true)
@@ -52,14 +54,18 @@ export default function RiverCardDialog({ reward, close, inGame = false }: {
     onKeyDown={event => { if (event.key === 'Tab') setReading(true) }}>
     <div className={'spread' + (reward.id === 'pair' ? ' pair' : reward.kind === 'Story item' ? ' item' : '')}>
       <div className="card-stage">
-        <button className="inspect" type="button" onClick={() => turn(!back)}
+        {practice ? <div className="practice-art">
+          <img src={riverArt(faces[0],true)} alt={faces[0].prompt} />
+          {more && <div className="card-example"><strong>{reward.term}</strong><p>{reward.meaning}</p><em>{reward.example}</em></div>}
+          <button className="card-more" type="button" aria-label="Card example" aria-expanded={more} onClick={()=>setMore(!more)}><Ellipsis/></button>
+        </div> : <button className="inspect" type="button" onClick={() => turn(!back)}
           aria-label={'Flip ' + reward.term} aria-pressed={back}>
           <span className={back ? 'sides reverse' : 'sides'}>
             {[false, true].map(reverse => <span className={reverse ? 'side back' : 'side'} key={String(reverse)} aria-hidden={back !== reverse}>
               {faces.map(card => <img key={card.id} src={riverArt(card, reverse)} draggable={false} alt={reverse ? card.prompt : card.term} />)}
             </span>)}
           </span>
-        </button>
+        </button>}
       </div>
       <section className="field-note">
         {inGame && reward.id!=='pair' && <Practice card={reward}/>}
@@ -73,12 +79,12 @@ export default function RiverCardDialog({ reward, close, inGame = false }: {
         </div>
       </section>
       <div className="light-controls">
-        <div className="face-buttons" role="group" aria-label="Card side">
+        {!practice && <div className="face-buttons" role="group" aria-label="Card side">
           {[false, true].map(reverse => <button type="button" key={String(reverse)}
             aria-pressed={back === reverse} onClick={() => turn(reverse)}>
             <span><img alt="" draggable={false} src={riverArt(faces[0], reverse)} /></span>{reverse ? 'Back' : 'Front'}
           </button>)}
-        </div>
+        </div>}
         <button type="button" className="gold continue" onClick={close} autoFocus>
           {inGame ? 'Continue' : 'Close'}<ArrowRight size={18} aria-hidden="true" />
         </button>

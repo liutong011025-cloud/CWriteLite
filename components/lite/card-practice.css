@@ -65,7 +65,7 @@ dialog:has(.practice-spread)::backdrop{background:#102f38ce}
 .practice-question { background: #ffedb3; color: #62400d; border-radius: 11px; padding: 12px 14px; }
 .practice svg { flex-shrink: 0; }
 .practice-label { font-size: .94em; }
-.practice-compose { display: grid; grid-template-columns: minmax(0,1fr) clamp(86px, 8vw, 110px); gap: 10px; }
+.practice-compose { display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; }
 .practice-compose textarea {
   padding: 12px;
   border: 2px solid #80ac9b;
@@ -74,27 +74,6 @@ dialog:has(.practice-spread)::backdrop{background:#102f38ce}
   min-height: 130px;
 }
 .practice-compose textarea:focus { outline: 3px solid #addcd0; border-color: #266553; }
-.practice .practice-compose .practice-mini {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  background: #e4eeff;
-  border: 1px solid #92acc6;
-  border-radius: 12px;
-  width: 100%;
-  height: auto;
-  padding: 7px;
-  margin: 0;
-  color: #28496b;
-  font: 800 14px/1.15 Nunito,sans-serif;
-  white-space: normal;
-  box-shadow: 0 3px 0 #a0b7cc;
-}
-.practice .practice-mini img { width: 100%; height: 73px; object-fit: contain; border-radius: 7px; }
-.practice-mini[aria-expanded=true] svg { transform: rotate(180deg); }
-.practice-hint { background: #e4eeff; color: #28496b; padding: 12px; border-radius: 10px; }
 .practice-spread .practice .practice-save, .river-ui .practice .practice-save {
   background: #286353;
   color: white;
@@ -115,4 +94,26 @@ dialog:has(.practice-spread)::backdrop{background:#102f38ce}
   .river-ui .spread:has(.practice-heading) .field-note { grid-row: 1; max-height: none; }
   .practice-spread:has(.practice-heading) { grid-template-columns: 1fr; }
   .practice-spread:has(.practice-heading) .practice-next { grid-column: 1; grid-row: 2; }
+}
+.practice-spread .practice-face, .practice-art { position:relative; cursor:default; width:100%; }
+.practice-spread .practice-face { padding-top:46px; text-align:center; overflow-wrap:anywhere }
+.practice-face span { font:600 17px/1.4 Nunito,sans-serif }
+.practice-spread .practice-face img { max-height:30vh; object-fit:contain }
+.practice-spread .practice-face .card-more, .river-ui .practice-art .card-more {
+  position:absolute; right:9px; top:9px; display:grid; place-items:center;
+  width:42px; height:36px; border-radius:18px; color:#174b41; background:#fff7df;
+  border:2px solid #d5a55c; box-shadow:0 2px 5px #30211042; padding:0; margin:0; cursor:pointer
+}
+.card-more[aria-expanded=true] svg {transform:rotate(90deg)}
+.practice-art .card-example {
+  position:absolute;inset:6% 7%;display:grid;align-content:center;gap:14px;overflow:auto;
+  background:#fff7df;border-radius:14px;padding:14px;color:#284235;font:700 clamp(15px,1.2vw,19px)/1.35 Nunito,sans-serif
+}
+.practice-art .card-example strong {font:700 1.3em Georgia,serif}
+.practice-note:has(.practice-heading) > .practice ~ *,
+.river-ui .field-note:has(.practice-heading) > .practice ~ * {display:none}
+.practice-note .practice:has(.practice-heading), .river-ui .field-note .practice:has(.practice-heading) {margin-bottom:0}
+@media(max-width:700px){
+ .river-ui .spread:has(.practice-art) .card-stage {grid-row:2}
+ .river-ui .spread:has(.practice-art) .light-controls {grid-row:3}
 }
