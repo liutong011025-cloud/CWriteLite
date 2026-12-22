@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Clapperboard, Volume2, VolumeX } from 'lucide-react';
+import { ArrowLeft, Play, Volume2, VolumeX } from 'lucide-react';
 import type { Story } from '@/lib/types';
 import { isDrama } from '@/lib/drama';
 import { LibraryProgressBoard, LibraryProgressDetails, readWritingProgress } from './library-writing-progress';
@@ -86,8 +86,8 @@ export default function MyLibrary({ author, stories, mapState, onHome, onWriting
             <button type="button" className="my-library-book" onClick={() => onOpenStory(s)}>
               <strong>{s.title || 'Untitled'}</strong><small>{s.status === 'draft' ? 'Continue draft' : 'Open writing'} →</small>
             </button>
-            {playable && <button type="button" className="my-library-animation-action" aria-label={`Play animation: ${s.title || 'Untitled'}`} onClick={() => setAnimationStoryId(s.id)}>
-              <Clapperboard size={17} aria-hidden="true" /> Play animation
+            {playable && <button type="button" className="my-library-animation-action" aria-label={`Play: ${s.title || 'Untitled'}`} onClick={() => setAnimationStoryId(s.id)}>
+              <Play size={17} aria-hidden="true" /> Play
             </button>}
           </div>;
         })}</div> : <p>Your {kind} writing will appear here. Start a new adventure to fill your shelf!</p>}

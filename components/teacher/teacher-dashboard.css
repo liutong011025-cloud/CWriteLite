@@ -36,6 +36,8 @@
 .teacher-drama-scene strong { color: #594630; }
 .teacher-drama-scene .teacher-sentence strong { display: block; }
 
+.teacher-studio .teacher-video-play{display:inline-flex;align-items:center;gap:6px;flex-shrink:0;background:#38624d;border-color:#38624d;color:#fffaf0;font-weight:700}
+.teacher-row:has(.teacher-video-play) h1{min-width:0;overflow-wrap:anywhere}
 .teacher-review-grid{grid-template-columns:minmax(0,1.65fr) minmax(285px,1fr);align-items:start}
 .teacher-review-prose{line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere}
 .teacher-review-prose p+p{margin-top:1em}
