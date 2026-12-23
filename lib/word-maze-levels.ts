@@ -270,7 +270,9 @@ export function advance(level: MazeLevel, round: Round, requested: Direction | n
   const switchActive = player !== round.player && level.cells[player] === 'S' ? !round.switchActive : round.switchActive
   const alternatePassages = level.id === 'seaside-tunnels' ? Math.floor(tick / 16) % 2 === 1 : switchActive
   const openPassages = level.passagePhases[Number(alternatePassages)]
-  const grace = Math.max(0, round.grace - 1)
+  // Give readers a safe first turn after the card closes. The story item
+  // grants a longer shield, measured in game ticks so reading costs no time.
+  const grace = foundId ? (level.cells[player] === 'B' ? 15 : 9) : Math.max(0, round.grace - 1)
   const beetles = round.beetles.map((beetle, index) => (tick + index) % level.beetleEvery === 0
     ? advanceBeetle(level, beetle, player, grace, openPassages)
     : beetle)

@@ -1,5 +1,6 @@
 'use client';
-import { backpackCards, backpackCardImage } from '@/lib/backpack-cards';
+import { backpackObjectImage } from '@/lib/backpack-cards';
+import { BackpackItems } from './backpack-items';
 import { trackProcess } from '@/lib/process-bus';
 import { useState, useRef, useLayoutEffect } from 'react';
 import { Plus, UserRound, KeyRound, Flag, StickyNote, Link2, Trash2, Move, ZoomIn, ZoomOut, Check, MapPin, ChevronRight, Lightbulb, ImagePlus } from 'lucide-react';
@@ -161,14 +162,9 @@ export default function StoryCanvasPage({story,collectedIds,characters,onChange,
     {examplesOpen&&<CanvasExamples onClose={()=>setExamplesOpen(false)}/>}{modal&&<Modal title={modal==='character'?'Add a character':`Add ${modal==='goal'?'a task / goal':modal==='note'?'a note':modal==='object'?'an object':`a ${modal}`}`} onClose={closeModal} wide={modal==='character'}>
         {modal==='character'?<div className="picker-grid"><button className="outline-button" type="button" onClick={onCreate}><Plus size={18}/>Create a new character</button>{characters.map(c=><PortraitCard key={c.id} character={c} onClick={()=>addCharacter(c)}/>)}</div>:<>
             {modal==='setting' && adventureTopic(value.adventureTopic) && value.nodes.some(n=>n.type==='setting' && (n.imageUrl==='/adventure/world.webp'||n.imageUrl===adventureTopic(value.adventureTopic)!.background)) && <button type="button" className="outline-button" onClick={()=>{change({...value,nodes:value.nodes.filter(n=>!(n.type==='setting' && (n.imageUrl==='/adventure/world.webp'||n.imageUrl===adventureTopic(value.adventureTopic)!.background)))});closeModal();}}>Use a plain canvas</button>}
-            {modal==='object' && <section><h3>My Backpack</h3>
-              <div style={{display:'flex',gap:10,flexWrap:'wrap'}}>
-                {backpackCards.filter(card=>(card.kind==='Story item'||['lantern','telescope'].includes(card.term)) && collectedIds.includes(card.id)).map(card=>
-                  <button type="button" className="outline-button" key={card.id} onClick={()=>addNode({label:card.term,imageUrl:backpackCardImage(card.id),details:card.meaning})}>
-                    <img width={52} alt="" src={backpackCardImage(card.id)}/>{card.term}
-                  </button>)}
-                {!backpackCards.some(card=>(card.kind==='Story item'||['lantern','telescope'].includes(card.term)) && collectedIds.includes(card.id)) && <p>Collect story items in Wonder Lab.</p>}
-              </div><h3>Create a new object</h3></section>}
+            {modal==='object' && <section>
+              <BackpackItems collectedIds={collectedIds} onAdd={card=>addNode({label:card.term,imageUrl:backpackObjectImage(card.id),details:card.meaning})}/>
+              <h3>Create a new object</h3></section>}
             <label className={modal==='object'?'object-description':undefined}>{modal==='object'?'Name or describe your object':'What would you like to add?'}<input value={description} disabled={imageBusy} onChange={e=>{setDescription(e.target.value);setImageUrl('');setImageMock(false);}} placeholder={modal==='object'?'A mysterious golden key…':modal==='setting'?'A dark forest at night…':modal==='goal'?'What does your character want?':'Write your idea…'} maxLength={300}/></label>
             {modal==='object'?<>
                 <p className="object-text-hint">A text card is enough to plan your story.</p>

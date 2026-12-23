@@ -2,10 +2,12 @@
 
 import type { Story } from '@/lib/types'
 import { useState } from 'react'
-import { ArrowLeft, ArrowRight, Backpack, BookOpen, Check, Copy, Eye, Footprints, Heart, Lightbulb, Link2, MapPin, MessageCircle, Quote, Sparkles } from 'lucide-react'
-import { arcadeCardPacks, arcadePhraseCards, archivedArcadeCards, type RiverCard } from '@/lib/arcade-cards'
-import RiverCardDialog from './arcade/river-card-dialog'
-import { archivedMazeCards, backpackCardImage, backpackCards, mazeCardPacks, type BackpackCard } from '@/lib/backpack-cards'
+import { ArrowLeft, ArrowRight, Backpack, BookOpen, Check, Copy, Eye, Footprints, Heart, Lightbulb, Link2, MapPin, MessageCircle, Quote, Sparkles, RotateCw } from 'lucide-react'
+import { arcadeCardPacks, arcadePhraseCards } from '@/lib/arcade-cards'
+import { backpackCardImage, backpackCards, mazeCardPacks, type BackpackCard } from '@/lib/backpack-cards'
+import { isStoryItem } from '@/lib/story-items'
+import { isDrama } from '@/lib/drama'
+import { WonderCard } from './wonder-card'
 import './knowledge-backpack.css'
 
 type KnowledgeBackpackProps = {
@@ -33,29 +35,53 @@ const cardIcons = {
   'Verb tense': BookOpen,
 }
 
-const packCollections: readonly { id: string; title: string; game?: string; cards: readonly BackpackCard[] }[] = [
-  { id: 'phrase-adventure', title: 'Sentence Quest', game: 'Sentence Patterns', cards: arcadePhraseCards },
-  ...mazeCardPacks.map(pack => ({ ...pack, game: 'Word Maze · Vocabulary' })),
+const games: readonly { id:string; title:string; cards:readonly BackpackCard[] }[] = [
+  { id:'word-maze', title:'Detail Maze', cards:mazeCardPacks.flatMap<BackpackCard>(pack=>pack.cards) },
+  { id:'phrase-adventure', title:'Dialogue Quest', cards:arcadePhraseCards },
   ...Object.entries(arcadeCardPacks).map(([id, pack]) => ({
     id,
     title: pack.title,
-    game: pack.topic,
     cards: pack.levels.flatMap<BackpackCard>(level => level),
   })),
-  { id: 'earlier-finds', title: 'Earlier Finds', cards: [...archivedMazeCards, ...archivedArcadeCards] },
 ]
+
+const shelves = [
+  {id:'moves', label:'Writing moves', Icon:Lightbulb, description:'Turn a card over to try its idea in your own words.'},
+  {id:'items', label:'Story items', Icon:Backpack, description:'Add an item to your Story Canvas or the current scene of a drama.'},
+  {id:'earlier', label:'Earlier finds', Icon:BookOpen, description:'Revisit the words and expressions you collected before.'},
+] as const
+type Shelf = (typeof shelves)[number]['id']
+function shelfOf(card:BackpackCard):Shelf {
+  if (isStoryItem(card)) return 'items'
+  return card.kind==='Writing move' ? 'moves' : 'earlier'
+}
+
+function CollectedCard({card}:{card:Extract<BackpackCard,{prompt:string}>}) {
+  const [back,setBack]=useState(false)
+  return <button className="backpack-flip" type="button" onClick={()=>setBack(!back)}
+    aria-pressed={back} aria-label={card.term+' — '+(back?card.prompt:card.meaning)+'. Flip card'}>
+    <span className="backpack-face" key={String(back)}><WonderCard card={card} back={back}/></span>
+    <span className="backpack-flip-label"><RotateCw size={15}/>{back?'See the front':'Flip card'}</span>
+  </button>
+}
 
 export default function KnowledgeBackpack({ drafts,onUseItem,collectedIds, onBack, onPlay, onCopyError }: KnowledgeBackpackProps) {
   const [copied, setCopied] = useState<BackpackCard['id'] | null>(null)
   const [copyMessage, setCopyMessage] = useState('')
-  const [viewing, setViewing] = useState<RiverCard | null>(null)
+  const [chosen,setChosen]=useState<Shelf|null>(null)
   const collected = new Set(collectedIds)
-  const collections = packCollections.map(pack => ({
-    ...pack,
-    total: pack.cards.length,
-    cards: pack.cards.filter(card => collected.has(card.id)),
-  })).filter(({ cards }) => cards.length > 0)
-  const cardCount = collections.reduce((count, collection) => count + collection.cards.length, 0)
+  const found=backpackCards.filter(card=>collected.has(card.id))
+  const cardCount=found.length
+  const tabs=shelves.map(s=>({...s, cards:found.filter(c=>shelfOf(c)===s.id)}))
+    .filter(s=>s.id!=='earlier'||s.cards.length)
+  const active=tabs.find(tab=>tab.id===chosen) ?? tabs.find(tab=>tab.cards.length) ?? tabs[0]
+  const collections=active.id==='earlier' ? [{id:'earlier',title:'Words and phrases',cards:active.cards,total:0}]
+    : games.map(game=>{
+        const cards=game.cards.filter(card=>shelfOf(card)===active.id)
+        return {...game,total:cards.length,cards:cards.filter(card=>collected.has(card.id))}
+      }).filter(group=>group.cards.length)
+  const older=active.cards.filter(card=>!collections.some(group=>group.cards.some(c=>c.id===card.id)))
+  if(older.length)collections.push({id:'older',title:'Earlier finds',cards:older,total:0})
 
   async function copyPhrase(card: BackpackCard) {
     try {
@@ -87,10 +113,10 @@ export default function KnowledgeBackpack({ drafts,onUseItem,collectedIds, onBac
         <header className="knowledge-backpack-header">
           <div>
             <h1 id="knowledge-backpack-title">My Backpack</h1>
-            <p>Keep the words and phrases you find, then try them in your own writing.</p>
+            <p>Bring your Wonder Lab discoveries into a story or drama.</p>
             <span className="knowledge-backpack-count">
               <Backpack size={17} aria-hidden="true" />
-              {cardCount} of {backpackCards.length} cards collected
+              {cardCount} {cardCount===1?'card':'cards'} collected
             </span>
           </div>
           <img
@@ -101,40 +127,46 @@ export default function KnowledgeBackpack({ drafts,onUseItem,collectedIds, onBac
           />
         </header>
 
+        {cardCount>0 && <>
+          <div className="backpack-shelves" role="group" aria-label="Show cards by type">
+            {tabs.map(({id,label,Icon,cards})=><button key={id} type="button" aria-pressed={id===active.id}
+              onClick={()=>{setChosen(id);setCopyMessage('')}}>
+              <Icon size={19}/>{label}<span>{cards.length}</span>
+            </button>)}
+          </div>
+          {active.cards.length>0&&<p className="backpack-shelf-help">{active.description}</p>}
+        </>}
         <p className="knowledge-backpack-status" role="status">{copyMessage}</p>
 
-        {cardCount ? (
-          collections.map(({ id, title, game, total, cards }) => (
+        {collections.length ? (
+          collections.map(({ id, title, total, cards }) => (
             <section key={id} className="knowledge-backpack-collection" aria-labelledby={`backpack-collection-${id}`}>
               <div className="knowledge-backpack-collection-heading">
                 <div>
-                  {game && <p className="knowledge-backpack-game">{game}</p>}
                   <h2 id={`backpack-collection-${id}`}>{title}</h2>
                 </div>
-                <span>{cards.length} of {total} collected</span>
+                {total>0&&<span>{cards.length} of {total} collected</span>}
               </div>
               <ul className="knowledge-backpack-grid">
                 {cards.map(card => {
                   const Icon = cardIcons[card.kind]
                   return (
                     <li key={card.id} className="knowledge-backpack-card" data-kind={card.kind}>
-                      {'prompt' in card ? <button className="backpack-river-card" type="button"
-                        aria-label={'View ' + card.term} onClick={() => setViewing(card)}>
-                        <img src={backpackCardImage(card.id)} alt="" width={250} height={350} loading="lazy" draggable={false} />
-                        Flip card
-                      </button> : <img className="knowledge-backpack-art" src={backpackCardImage(card.id)}
-                        alt="" width={320} height={320} loading="lazy" decoding="async" draggable={false} />}
-                      <span className="knowledge-backpack-kind"><Icon size={15} aria-hidden="true" /> {card.kind}</span>
-                      <h3>{card.term}</h3>
-                      {(card.kind==='Story item'||['lantern','telescope'].includes(card.term)) &&
+                      {'prompt' in card ? <CollectedCard card={card}/> : <>
+                        <img className="knowledge-backpack-art" src={backpackCardImage(card.id)}
+                          alt="" width={320} height={320} loading="lazy" decoding="async" draggable={false} />
+                        <span className="knowledge-backpack-kind"><Icon size={15} aria-hidden="true" /> {card.kind}</span>
+                        <h3>{card.term}</h3>
+                        <p>{card.meaning}</p>
+                        <p className="knowledge-backpack-example">{card.example}</p>
+                      </>}
+                      {isStoryItem(card) &&
                         <select aria-label={'Add '+card.term+' to a draft'} value="" disabled={!drafts.length}
                           onChange={e=>{const draft=drafts.find(s=>s.id===e.target.value);if(draft)onUseItem(draft,card)}}>
-                          <option value="">{drafts.length?'Add to Story Canvas…':'Start a story to use this item'}</option>
-                          {drafts.map(d=><option key={d.id} value={d.id}>{d.title || 'Untitled'} · {new Date(d.updatedAt).toLocaleDateString()}</option>)}
+                          <option value="">{drafts.length?'Add to a draft…':'Start a draft to use this item'}</option>
+                          {drafts.map(d=><option key={d.id} value={d.id}>{isDrama(d)?'Drama':'Story'} · {d.title || 'Untitled'} · {new Date(d.updatedAt).toLocaleDateString()}</option>)}
                         </select>}
-                      <p>{card.meaning}</p>
-                      <p className="knowledge-backpack-example">{card.example}</p>
-                      <button
+                      {active.id==='earlier'&&<button
                         type="button"
                         className="knowledge-backpack-copy"
                         onClick={() => void copyPhrase(card)}
@@ -143,7 +175,7 @@ export default function KnowledgeBackpack({ drafts,onUseItem,collectedIds, onBac
                         {copied === card.id
                           ? <><Check size={15} aria-hidden="true" /> Copied</>
                           : <><Copy size={15} aria-hidden="true" /> Copy phrase</>}
-                      </button>
+                      </button>}
                     </li>
                   )
                 })}
@@ -153,7 +185,7 @@ export default function KnowledgeBackpack({ drafts,onUseItem,collectedIds, onBac
         ) : (
           <div className="knowledge-backpack-empty">
             <Backpack size={38} aria-hidden="true" />
-            <h2>No cards collected yet</h2>
+            <h2>No {cardCount?active.label.toLowerCase():'cards'} collected yet</h2>
             <p>Collect illustrated cards as you explore Wonder Lab.</p>
             <button type="button" className="knowledge-backpack-play" onClick={onPlay}>
               Wonder Lab <ArrowRight size={17} aria-hidden="true" />
@@ -161,7 +193,6 @@ export default function KnowledgeBackpack({ drafts,onUseItem,collectedIds, onBac
           </div>
         )}
       </div>
-      {viewing && <RiverCardDialog reward={viewing} close={() => setViewing(null)} />}
     </section>
   )
 }

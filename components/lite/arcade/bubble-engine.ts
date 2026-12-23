@@ -19,6 +19,7 @@ export type BubbleRound = {
   shot: Shot | null
   color: BubbleColor
   nextColor: BubbleColor
+  echo: number
   found: ReadonlySet<ArcadeSlot>
   won: boolean
 }
@@ -34,8 +35,8 @@ const layouts = [
       { height: 173, speed: 1.11, drift: 58, bow: -16, phase: -1.1 },
     ],
     rows: ['rmmbrr', 'brrmmb'],
-    stars: [[0, 0], [0, 4], [1, 5]],
-    order: ['sky', 'coral', 'mint'],
+    stars: [[1, 1], [1, 0], [0, 0]],
+    order: ['coral', 'mint', 'sky'],
   },
   {
     paths: [
@@ -44,7 +45,7 @@ const layouts = [
       { height: 209, speed: 1.53, drift: 64, bow: 18, phase: 1.2 },
     ],
     rows: ['prmmppb', 'bpprmmr', 'mppbbm'],
-    stars: [[0, 1], [1, 1], [2, 4]],
+    stars: [[2, 0], [1, 3], [0, 1]],
     order: ['orchid', 'sky', 'mint', 'coral'],
   },
 ] as const satisfies readonly { paths: readonly Path[]; rows: readonly string[]; stars: readonly (readonly [number, number])[]; order: readonly BubbleColor[] }[]
@@ -57,7 +58,7 @@ export function newBubbleRound(level: ArcadeLevel): BubbleRound {
   }))
   return {
     level, trains, clock: 0, shot: null, color: layout.order[0], nextColor: layout.order[1],
-    found: new Set(), won: false,
+    found: new Set(), won: false, echo: 0,
   }
 }
 
@@ -138,9 +139,10 @@ function hitTrain(round: BubbleRound, clock: number, shot: Shot): Contact | null
   return contact
 }
 
-function joinTrain(row: readonly Bubble[], insert: number, color: BubbleColor) {
+function joinTrain(row: readonly Bubble[], insert: number, color: BubbleColor, echo: boolean) {
   const bubbles = [...row]
   bubbles.splice(insert, 0, { color })
+  if (echo) bubbles.splice(insert, 0, { color })
   const collected: ArcadeSlot[] = []
   let seam = insert
   let popped = false
@@ -168,14 +170,20 @@ function settle(round: BubbleRound, clock: number, shot: Shot, contact: Contact 
     return { round: { ...round, clock, shot: null }, cards: [], impact: { x: shot.x, y: shot.y, color: shot.color, kind: shell ? 'shell' : 'escape' } }
   }
   const insert = contact.index + Number(shot.x >= contact.center.x)
-  const { bubbles, collected: cards, popped } = joinTrain(round.trains[contact.train], insert, shot.color)
+  // Two matches charge a double bubble. It echoes the colour it hits,
+  // so even a stranded clue can be reached by timing a bank shot.
+  const charged = round.echo === 2
+  const row = round.trains[contact.train]
+  const tint = charged ? row[contact.index].color : shot.color
+  const { bubbles, collected: cards, popped } = joinTrain(row, insert, tint, charged)
   const trains = round.trains.map((row, index) => index === contact.train ? bubbles : row)
   const found = cards.length ? new Set([...round.found, ...cards]) : round.found
   const available = new Set(trains.flatMap(row => row.map(orb => orb.color)))
   const color = available.has(round.nextColor) ? round.nextColor : nextColor(round.level, round.nextColor, available)
   return {
-    round: { ...round, clock, trains, shot: null, found, won: found.size === 3, color, nextColor: nextColor(round.level, color, available) },
-    cards, impact: { x: shot.x, y: shot.y, color: shot.color, kind: popped ? 'pop' : 'attach' },
+    round: { ...round, clock, trains, shot: null, found, won: found.size === 3, color,
+      echo: charged ? 0 : round.echo + Number(popped), nextColor: nextColor(round.level, color, available) },
+    cards, impact: { x: shot.x, y: shot.y, color: tint, kind: popped ? 'pop' : 'attach' },
   }
 }
 
@@ -190,7 +198,7 @@ export function advanceBubbleRound(round: BubbleRound, seconds: number): BubbleS
   return { round: { ...round, clock, shot }, cards: [], impact: null }
 }
 
-export function aimGuide(round: BubbleRound) {
+export function guideShot(round: BubbleRound) {
   let shot = bubbleShot(round.clock, round.color)
   const points: OrbPoint[] = []
   const stepTime = 1 / 120
@@ -199,8 +207,20 @@ export function aimGuide(round: BubbleRound) {
   for (let step = 1; step <= limit; step++) {
     shot = moveShot(shot, stepTime)
     const clock = round.clock + step * stepTime
-    if (touchesShell(round, clock, shot) || hitTrain(round, clock, shot) || shot.y < 27) break
+    if (touchesShell(round, clock, shot) || shot.y < 27) break
+    const hit = hitTrain(round, clock, shot)
+    if (hit) {
+      const row = round.trains[hit.train]
+      const insert = hit.index + Number(shot.x >= hit.center.x)
+      const echo = round.echo === 2
+      const match = joinTrain(row, insert, echo ? row[hit.index].color : shot.color, echo)
+      return { points, match: match.popped, reward: !!match.collected.length }
+    }
     if (step % 3 === 0) points.push({ x: shot.x, y: shot.y })
   }
-  return points
+  return { points, match: false, reward: false }
+}
+
+export function aimGuide(round: BubbleRound) {
+  return guideShot(round).points
 }

@@ -21,6 +21,7 @@ import { advanceAdventure, adventureTopic, canOpenTopic, unlockedIndex } from '@
 import { inspirationCards } from '@/lib/inspiration-cards';
 import { comicSourceHash, dramaComicSource } from '@/lib/drama-comic-source';
 import { comicAssetId } from '@/lib/drama-comic-store';
+import { storyItemById } from '@/lib/story-items';
 import { isAllowedCharacterImageUrl } from '@/lib/character-templates';
 import { resolveStoryCharacterSnapshots } from '@/lib/character-flows';
 const json = (value: unknown) => value as Prisma.InputJsonValue;
@@ -191,7 +192,7 @@ export async function POST(request: Request, context: Context) {
                 const owned = ids.length ? await prisma.character.findMany({ where: { id: { in: ids }, userId: user.id } }) : [];
                 const snapshots = (Array.isArray(old.characterSnapshots) ? old.characterSnapshots : []) as unknown as Character[];
                 const characterSnapshots = resolveStoryCharacterSnapshots(ids, snapshots, owned as unknown as Character[], old.status);
-                const canvas = drama ? {...(old.canvas as object),...(typeof d.canvas?.inspiration === 'string'?{inspiration:d.canvas.inspiration.slice(0,1000)}:{}),writingType:'drama',drama:normalizeDrama(d.canvas?.drama,characterSnapshots)} : {...(d.canvas || old.canvas),writingType:'story',drama:undefined};
+                const canvas = drama ? {...(old.canvas as object),...(typeof d.canvas?.inspiration === 'string'?{inspiration:d.canvas.inspiration.slice(0,1000)}:{}),writingType:'drama',drama:normalizeDrama(d.canvas?.drama,characterSnapshots,storyItemById)} : {...(d.canvas || old.canvas),writingType:'story',drama:undefined};
                 const originalTopic=adventureTopic((old.canvas as any)?.adventureTopic);
                 if(originalTopic) canvas.adventureTopic=originalTopic.id; else delete canvas.adventureTopic;
                 // Prisma JSON cannot contain undefined; strip the incompatible branch.

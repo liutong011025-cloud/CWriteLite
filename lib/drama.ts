@@ -1,6 +1,7 @@
 import type { Character, DramaComicLayout, DramaLine, DramaProject, DramaScene, Story, StoryCanvas } from './types';
 
 export const MAX_DRAMA_SCENES = 6;
+export const MAX_DRAMA_PROPS = 8;
 export const DRAMA_ACTOR_WIDTH = 26;
 export const DRAMA_MIN_SCALE = .2;
 export const DRAMA_MAX_SCALE = 2.8;
@@ -16,6 +17,18 @@ const safeImage = (s: unknown) => {
     const url = safeText(s, 3000000);
     return /^(?:https:\/\/|\/(?!\/)|data:image\/(?:png|webp);base64,)/.test(url) ? url : '';
 };
+export function stageProp(cardId:string, x:number, y:number, size=17) {
+    const width = bounded(size, 7, 38, 17);
+    const half = width / 2;
+    return {cardId, x:bounded(x,half,100-half,50), y:bounded(y,half,100-half,75), size:width};
+}
+export function addStageProp(scene:DramaScene, cardId:string) {
+    const items = scene.props || [];
+    if (items.length >= MAX_DRAMA_PROPS || items.some(item => item.cardId === cardId)) return scene;
+    const positions = [21,79,41,59].flatMap(x => [82,55].map(y=>({x,y})));
+    const spot = positions.find(p => !items.some(i=>Math.abs(i.x-p.x)<16 && Math.abs(i.y-p.y)<16)) ?? positions[items.length];
+    return {...scene, props:[...items, stageProp(cardId,spot.x,spot.y)]};
+}
 function normalizeComicLayout(layout:DramaComicLayout | undefined, actors:Set<string>):DramaComicLayout|undefined {
     if (!layout || !Number.isFinite(layout.width) || !Number.isFinite(layout.height) || layout.width<160 || layout.height<180 || layout.width>4000 || layout.height>1800 || layout.width/layout.height<.35 || layout.width/layout.height>5 || !Array.isArray(layout.bubbles)) return;
     const seen = new Set<string>();
@@ -28,7 +41,7 @@ function normalizeComicLayout(layout:DramaComicLayout | undefined, actors:Set<st
     return {width:layout.width,height:layout.height,bubbles};
 }
 /** The cast is owned by the work's user; unknown actors/speakers are discarded. */
-export function normalizeDrama(input: unknown, cast: Character[]): DramaProject {
+export function normalizeDrama(input: unknown, cast: Character[], allowedPropIds?: Pick<ReadonlySet<string>,'has'>): DramaProject {
     const source = input as Partial<DramaProject> | undefined;
     const ids = new Set(cast.map(c => c.id));
     const seen = new Set<string>();
@@ -47,7 +60,14 @@ export function normalizeDrama(input: unknown, cast: Character[]): DramaProject 
         });
         const archivedLines=(Array.isArray(s?.archivedLines)?s.archivedLines:[]).slice(0,160).filter(l=>l?.kind==='action'||actorIds.has(l?.characterId)).map(l=>({id:safeText(l.id,100),kind:(['dialogue','thought','action'].includes(l.kind)?l.kind:'dialogue') as DramaLine['kind'],characterId:actorIds.has(l.characterId)?l.characterId:'',text:safeText(l.text,1500)}));
         const comicLayout = normalizeComicLayout(s?.comicLayout,actorIds);
-        return {id, name:safeText(s?.name, 80) || `Scene ${index + 1}`, backgroundPrompt:safeText(s?.backgroundPrompt), settingDescription:safeText(s?.settingDescription, 500), backgroundImageUrl:safeImage(s?.backgroundImageUrl), sceneDescription:safeText(s?.sceneDescription), notes:safeText(s?.notes), actors, lines,archivedLines,...(comicLayout?{comicLayout}:{})};
+        const propIds = new Set<string>();
+        const props = (Array.isArray(s?.props) ? s.props : []).slice(0,MAX_DRAMA_PROPS).flatMap(item=>{
+            const id = item?.cardId;
+            if (typeof id !== 'string' || !/^[\w-]{1,90}$/.test(id) || propIds.has(id) || (allowedPropIds && !allowedPropIds.has(id))) return [];
+            propIds.add(id);
+            return [stageProp(id,item.x,item.y,item.size)];
+        });
+        return {id, name:safeText(s?.name, 80) || `Scene ${index + 1}`, backgroundPrompt:safeText(s?.backgroundPrompt), settingDescription:safeText(s?.settingDescription, 500), backgroundImageUrl:safeImage(s?.backgroundImageUrl), sceneDescription:safeText(s?.sceneDescription), notes:safeText(s?.notes), actors, lines,archivedLines,...(props.length?{props}:{}),...(comicLayout?{comicLayout}:{})};
     });
     if (!scenes.length) scenes.push(blankDramaScene('scene-1'));
     const project={scenes, activeScene:Math.floor(bounded(source?.activeScene, 0, scenes.length - 1, 0))};

@@ -2,6 +2,7 @@
 import {CardSpread} from '@/components/lite/card-practice'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { ArrowLeft, Backpack } from 'lucide-react';
 import type { AdventureTopicId } from '@/lib/adventure-topics';
 import { arcadeCardImage, arcadePhraseCards } from '@/lib/arcade-cards';
 import PixelClue from './pixel-clue';
@@ -15,7 +16,7 @@ import './inspiration-platformer.css';
 type Kind = 'story' | 'drama';
 type Props = { topic: AdventureTopicId; onCancel: () => void } & (
   | { arcade?: false; topicName: string; draftKinds?: Kind[]; onFinish: (kind: Kind, ideas: RecapIdea[]) => void }
-  | { arcade: true; onArcadeCollect?: (id: (typeof arcadePhraseCards)[number]['id']) => void }
+  | { arcade: true; paused?: boolean; onBackpack: () => void; onArcadeCollect?: (id: (typeof arcadePhraseCards)[number]['id']) => void }
 );
 type Theme = { clues: string[]; ground: string; edge: string; creature: string };
 const themes: Record<AdventureTopicId, Theme> = {
@@ -125,7 +126,12 @@ const phraseLedges:PixelPlatform[]=[
  {x:2154,y:155,w:48},
 ];
 const phrasePlanks:PixelPlatform[]=[{x:1276,y:168,w:46},{x:1345,y:142,w:44},{x:1416,y:165,w:41}];
-const phraseBoxes=[{x:365,bottom:145},{x:1042,bottom:88},{x:1885,bottom:89}];
+// The two gulls act out the writing moves as the player passes each box.
+const phraseBoxes=[
+ {x:365,bottom:145,before:'I teach. You fly!',after:'My turn to teach!',colour:'#65d6bb'},
+ {x:1042,bottom:88,before:'Who is singing?',after:'I sound like you!',colour:'#d5afff'},
+ {x:1885,bottom:89,before:"I’m scared.",after:'Hold my wing?',colour:'#ffba86'},
+];
 const phraseEnemies:PixelEnemy[]=[{x:830,kind:'crab'},{x:1167,kind:'urchin'},{x:1626,kind:'crab'},{x:2335,kind:'urchin'}];
 const phraseVents=[{x:780,offset:200},{x:968,offset:920},{x:1660,offset:1400},{x:2215,offset:1200},{x:2286,offset:400}];
 const phraseMarkers=[{x:462,text:'RIDE OR CLIMB'},{x:1140,text:'KEEP MOVING'},{x:1515,text:'WATCH THE STEAM'},{x:1994,text:'TIME THE LIFT'}];
@@ -153,7 +159,8 @@ function overlapsSurface(x:number,surface:PixelPlatform){
  return x+8>surface.x&&x-8<surface.x+surface.w;
 }
 
-function stepPhraseRun(g:Game,dt:number,time:number,dx:number,wantsJump:boolean,drops:Map<number,number>){
+type QuestRunner = Game & { jumpBuffer?: number; edgeTime?: number; echo?: number };
+function stepPhraseRun(g:QuestRunner,dt:number,time:number,dx:number,wantsJump:boolean,drops:Map<number,number>){
  const previousTime=time-dt*16.667;
  const surfaces=phraseSurfaces(time,drops);
  const standing=phraseSurfaces(previousTime,drops).find(surface=>Math.abs(g.y-surface.y)<.25&&overlapsSurface(g.x,surface));
@@ -163,11 +170,19 @@ function stepPhraseRun(g:Game,dt:number,time:number,dx:number,wantsJump:boolean,
   g.y=ride.y;
  }
  const canJump=!!ride||g.y===GROUND&&hasGround(g.x,phraseGaps);
+ // A short buffer catches early touch presses on the moving lift. Give a
+ // few frames of leeway at a ledge too, independently of the refresh rate.
+ g.jumpBuffer=wantsJump?6:Math.max(0,(g.jumpBuffer??0)-dt);
+ g.edgeTime=canJump?5:Math.max(0,(g.edgeTime??0)-dt);
  const previousY=g.y;
  g.moving=!!dx;
  if(dx)g.facing=dx;
  g.x=Math.max(14,Math.min(phraseEnd+5,g.x+dx*2.25*dt));
- if(wantsJump&&canJump)g.vy=-7.5;
+ if(g.jumpBuffer>0&&g.edgeTime>0){
+  g.vy=-7.5;
+  g.jumpBuffer=0;
+  g.edgeTime=0;
+ }
  g.vy+=.36*dt;
  g.y+=g.vy*dt;
  if(g.vy>=0){
@@ -182,14 +197,16 @@ function stepPhraseRun(g:Game,dt:number,time:number,dx:number,wantsJump:boolean,
   }
  }
  g.invulnerable=Math.max(0,g.invulnerable-dt);
+ g.echo=Math.max(0,(g.echo??0)-dt);
  const respawn=(notice:string)=>{
   g.x=g.checkpoint;g.y=GROUND;g.vy=0;g.moving=false;g.invulnerable=56;
+  g.jumpBuffer=0;g.edgeTime=0;g.echo=0;
   g.camera=Math.max(0,g.checkpoint-160);
   drops.clear();
   return {card:-1,notice,respawned:true};
  };
  if(g.y>H+25)return respawn('Back at the trail marker. Try a different jump.');
- if(!g.invulnerable&&phraseVents.some(vent=>{
+ if(!g.invulnerable&&!g.echo&&phraseVents.some(vent=>{
   const burst=phraseVent(vent,time);
   return burst.active&&Math.abs(g.x-vent.x)<13&&g.y>GROUND-burst.height+3;
  }))return respawn('Wait for the steam to clear before crossing.');
@@ -198,7 +215,7 @@ function stepPhraseRun(g:Game,dt:number,time:number,dx:number,wantsJump:boolean,
   const position=enemyPosition(enemy,time),top=position.y-12;
   if(enemy.kind==='crab'&&g.vy>0&&Math.abs(g.x-position.x)<17&&previousY<=top&&g.y>=top){
    g.defeated.push(enemy.x);g.y=top;g.vy=-5;g.invulnerable=22;
-  }else if(!g.invulnerable&&Math.abs(g.x-position.x)<19&&g.y>top&&g.y-29<position.y+10){
+  }else if(!g.invulnerable&&!g.echo&&Math.abs(g.x-position.x)<19&&g.y>top&&g.y-29<position.y+10){
    return respawn(enemy.kind==='urchin'?'Jump over the urchin. Its spines are sharp.':'Jump above the crab or wait for it to turn.');
   }
  }
@@ -207,7 +224,12 @@ function stepPhraseRun(g:Game,dt:number,time:number,dx:number,wantsJump:boolean,
   if(marker!==undefined&&marker>g.checkpoint)g.checkpoint=marker;
  }
  const card=g.vy<0?phraseBoxes.findIndex((box,index)=>!g.hit.includes(index)&&Math.abs(g.x-box.x)<21&&previousY-30>=box.bottom&&g.y-30<=box.bottom):-1;
- if(card>=0){g.hit.push(card);g.vy=.5;}
+ if(card>=0){
+  g.hit.push(card);
+  g.vy=.5;
+  // The Voice Mask gives its wearer a longer echo shield.
+  g.echo=card===1?155:95;
+ }
  g.camera=Math.max(0,Math.min(phraseEnd-W+75,g.x-160));
  g.finished=g.x>phraseEnd-25&&g.y===GROUND;
  return {card,notice:'',respawned:false};
@@ -264,6 +286,30 @@ function drawPhraseCoast(c:CanvasRenderingContext2D,art:PhraseArtwork|null,offse
     c.save();c.translate(Math.round(x+span),0);c.scale(-1,1);
     c.drawImage(image,0,0,span,H);c.restore();
    }
+  }
+ }
+ // Cross the same bay from morning into sunset. Distant birds drift more
+ // slowly than the foreground cliffs, keeping the route easy to read.
+ const dusk=Math.min(1,Math.max(0,(offset-600)/1390));
+ if(dusk>0){
+  const sunset=c.createLinearGradient(0,0,0,GROUND);
+  sunset.addColorStop(0,'#5a377d');
+  sunset.addColorStop(.55,'#ff9975');
+  sunset.addColorStop(1,'#ffbf7c');
+  c.save();
+  c.globalAlpha=.36*dusk;
+  c.fillStyle=sunset;
+  c.fillRect(0,0,W,H);
+  c.restore();
+ }
+ for(let i=0;i<5;i++){
+  const x=W+8-((time*.009+offset*.28+i*103)%(W+18));
+  const y=34+(i*17)%41+Math.sin(time*.0016+i)*3;
+  const flap=Math.sin(time*.008+i)>0?-1:1;
+  rect(c,'#315765',x-1,y,3,1);
+  for(const sign of [-1,1]){
+   rect(c,'#fff7d5',x+sign*2-1,y-1,3,1);
+   rect(c,'#fff7d5',x+sign*4-1,y-1+flap,2,1);
   }
  }
  const starts=[0,...gaps.map(gap=>gap.end)];
@@ -350,13 +396,63 @@ function drawPhraseMarker(c:CanvasRenderingContext2D,x:number,label:string,activ
  c.fillStyle='#253f38';c.textAlign='center';c.fillText(label,x,GROUND-23);
 }
 
-function drawPhraseBox(c:CanvasRenderingContext2D,x:number,bottom:number,opened:boolean,time:number){
+function drawGull(c:CanvasRenderingContext2D,x:number,y:number,chick:boolean,time:number){
+ const outline='#2c4149',wing=chick?'#fdba69':'#8cbfda',down=chick?'#ffe19b':'#fff7df';
+ c.save();
+ c.translate(Math.round(x),Math.round(y+Math.sin(time/230)*2));
+ if(chick)c.scale(-.8,.8);
+ rect(c,outline,-7,-4,13,9);
+ rect(c,outline,-4,-8,11,9);
+ rect(c,outline,-10,1,7,3);
+ rect(c,down,-6,-3,11,7);
+ rect(c,down,-3,-7,9,7);
+ rect(c,wing,-8,1,6,2);
+ rect(c,'#e68534',6,-4,4,2);
+ rect(c,'#fbc35d',6,-4,3,1);
+ rect(c,outline,3,-5,2,Math.floor(time/150)%23===1?1:2);
+ rect(c,'#ed9681',1,-2,3,1);
+ const up=Math.floor(time/136)%2===0;
+ rect(c,outline,-8,up?-6:-1,8,5);
+ rect(c,wing,-7,up?-5:0,7,3);
+ rect(c,down,-6,up?-5:0,4,1);
+ c.restore();
+}
+
+function drawExchange(c:CanvasRenderingContext2D,g:Game,slot:number,time:number){
+ const box=phraseBoxes[slot],x=Math.round(box.x-g.camera);
+ if(x < -104 || x>W-28)return;
+ const opened=g.hit.includes(slot);
+ const leftSpeaks=slot===2||!opened;
+ const y=box.bottom-16;
+ drawGull(c,x+37,y,false,time);
+ drawGull(c,x+65,y+3,true,time+280);
+ if(Math.abs(box.x-g.x)>134)return;
+ const line=opened?box.after:box.before;
+ c.font='bold 8px monospace';
+ c.textAlign='center';
+ const width=Math.ceil(c.measureText(line).width)+12;
+ const centre=x+62,top=y-31;
+ const pointer=x+(leftSpeaks?37:65);
+ const ink='#203841',paper=opened?'#fff3bb':'#fffae7';
+ rect(c,ink,centre-width/2,top+2,width,13);
+ rect(c,ink,centre-width/2+2,top,width-4,17);
+ rect(c,ink,pointer-3,top+16,7,3);
+ rect(c,ink,pointer-1,top+19,3,2);
+ rect(c,paper,centre-width/2+2,top+2,width-4,13);
+ rect(c,paper,pointer-2,top+15,5,2);
+ rect(c,paper,pointer,top+17,1,2);
+ c.fillStyle=ink;
+ c.fillText(line,centre,top+11);
+}
+
+function drawPhraseBox(c:CanvasRenderingContext2D,x:number,bottom:number,opened:boolean,time:number,slot:number){
  if(x < -24 || x > W+24)return;
  const y=bottom-28;
  if(!opened){
-  const light=c.createRadialGradient(x,y+13,3,x,y+13,26);
-  light.addColorStop(0,'#ffe7a15a');light.addColorStop(1,'#ffe7a100');
-  c.fillStyle=light;c.fillRect(x-27,y-13,54,54);
+  const radius=30+Math.sin(time/240)*4;
+  const light=c.createRadialGradient(x,y+13,3,x,y+13,radius);
+  light.addColorStop(0,'#fff9bc');light.addColorStop(.58,phraseBoxes[slot].colour+'99');light.addColorStop(1,'#ffe7a100');
+  c.fillStyle=light;c.fillRect(x-35,y-22,70,70);
  }
  rect(c,'#4d493d',x-15,y+1,30,25);
  rect(c,'#565042',x-12,y-2,24,31);
@@ -365,11 +461,39 @@ function drawPhraseBox(c:CanvasRenderingContext2D,x:number,bottom:number,opened:
  rect(c,opened?'#c2b391':'#f7ca77',x-11,y+1,22,3);
  rect(c,opened?'#665f50':'#815237',x-10,y+23,20,3);
  for(const pin of [-11,9])for(const iy of [5,20])rect(c,opened?'#c2af86':'#ffdd95',x+pin,y+iy,2,1);
- if(opened){rect(c,'#d5c9a1',x-4,y+13,8,1);return;}
- rect(c,'#946342',x-6,y+5,12,15);rect(c,'#f5cf79',x-5,y+6,10,13);
- rect(c,'#fff1b1',x-2,y+7,4,10);rect(c,'#fff1b1',x-4,y+10,8,4);
- rect(c,'#e0b36a',x-4,y+18,8,1);
- if(Math.floor(time/550)%2===0){rect(c,'#fff4c9',x-20,y-1,3,1);rect(c,'#ffe0a0',x+17,y+3,1,3);}
+ if(opened){
+  for(let i=0;i<4;i++)rect(c,'#ffeda3',x-6+i,y+12+i,3,3);
+  for(let i=0;i<8;i++)rect(c,'#ffeda3',x-2+i,y+15-i,3,3);
+  return;
+ }
+ const ink='#233847',tint=phraseBoxes[slot].colour;
+ rect(c,ink,x-10,y+4,20,19);
+ rect(c,tint,x-9,y+5,18,17);
+ if(slot===1){
+  // Theatre mask with gold eyelashes and two cut-out eyes.
+  rect(c,ink,x-7,y+9,14,7);
+  rect(c,ink,x-4,y+16,8,2);
+  rect(c,'#fff4cc',x-6,y+10,12,5);
+  rect(c,'#fff4cc',x-3,y+15,6,2);
+  for(const dx of [-5,2])rect(c,ink,x+dx,y+11,3,2);
+  rect(c,'#ec9877',x-1,y+15,2,1);
+ }else{
+  rect(c,ink,x-7,y+8,14,9);
+  rect(c,ink,x-5,y+16,4,3);
+  rect(c,'#fff8dc',x-6,y+9,12,7);
+  rect(c,'#fff8dc',x-4,y+16,2,2);
+  for(const dx of [-5,-1,3])rect(c,ink,x+dx,y+12,2,2);
+ }
+ // A rising chevron shows the exact approach from beneath the box.
+ const arrowY=bottom+3+Math.round(2*Math.sin(time/180));
+ for(let i=0;i<4;i++)for(const side of [-1,1]){
+  rect(c,ink,x+side*i-2,arrowY+i,4,3);
+  rect(c,'#fff4bf',x+side*i-1,arrowY+i,2,2);
+ }
+ for(let i=0;i<3;i++){
+  const sx=x+(i===0?-19:18),sy=y+22-((time/54+i*13)%34);
+  rect(c,'#fffad5',sx-1,sy,3,1);rect(c,'#fffad5',sx,sy-1,1,3);
+ }
 }
 
 function drawPhraseGate(c:CanvasRenderingContext2D,x:number,label:string,color:string){
@@ -385,10 +509,23 @@ function drawPhraseGate(c:CanvasRenderingContext2D,x:number,label:string,color:s
  c.fillStyle='#ffebc0';c.font='bold 8px monospace';c.textAlign='center';c.fillText(label,x+21,y-7);
 }
 
-function drawPhraseRunner(c:CanvasRenderingContext2D,g:Game,art:PhraseArtwork|null,time:number){
+function drawPhraseRunner(c:CanvasRenderingContext2D,g:QuestRunner,art:PhraseArtwork|null,time:number){
  const airborne=g.vy!==0;
  const image=airborne?art?.jump:art?.run;
  const x=g.x-g.camera;
+ if(g.echo){
+  c.save();
+  c.globalAlpha=Math.min(1,g.echo/25);
+  c.beginPath();
+  c.arc(x,g.y-17,22+Math.sin(time/115),0,Math.PI*2);
+  c.fillStyle='#80efd647';c.fill();
+  c.strokeStyle='#c1ffef';c.lineWidth=1.5;c.stroke();
+  for(let i=0;i<3;i++){
+   const angle=time/310+i*2*Math.PI/3;
+   rect(c,'#fff6ab',x+Math.cos(angle)*22-1,g.y-18+Math.sin(angle)*22,3,3);
+  }
+  c.restore();
+ }
  if(!image?.complete||!image.naturalWidth){bear(c,x,g.y,g.moving,airborne,g.facing,time);return;}
  const height=airborne?34:35,width=height*image.naturalWidth/image.naturalHeight;
  const stride=!airborne&&g.moving&&Math.floor(time/86)%2===0;
@@ -419,6 +556,7 @@ function drawPhraseEffect(c:CanvasRenderingContext2D,effect:PhraseEffect|null,ca
 export default function InspirationPlatformer(props: Props){
  const {topic,onCancel}=props;
  const arcade=props.arcade===true;
+ const paused=props.arcade && props.paused;
  const initialMode=arcade?'level':'hub';
  const {platforms,bridges,gaps,boxes,enemies}=useMemo(()=>getPixelLevel(topic),[topic]);
  const canvas=useRef<HTMLCanvasElement>(null);const stage=useRef<HTMLDivElement>(null);const held=useRef(new Set<string>());const jump=useRef(false);const action=useRef(false);const modal=useRef(false);const last=useRef(0);const gameTime=useRef(0);const frame=useRef(0);
@@ -443,7 +581,7 @@ export default function InspirationPlatformer(props: Props){
  useEffect(()=>{
   if(!arcade||!mounted)return;
   try{
-   const key='cwrite-phrase-coastal-controls';
+   const key='cwrite-dialogue-quest-controls';
    if(localStorage.getItem(key))return;
    localStorage.setItem(key,'seen');
   }catch{}
@@ -470,13 +608,14 @@ export default function InspirationPlatformer(props: Props){
   const dialog=phraseDialog.current;
   if(arcade&&(clue!==null||recap)&&dialog&&!dialog.open)dialog.showModal();
   return ()=>{if(dialog?.open)dialog.close();};
- },[arcade,clue,recap]);
+ },[arcade,clue,recap,paused]);
  useEffect(()=>{
   if(arcade)return;
   images.current={farm:loadedImage('/farm-home-background.webp'),level:loadedImage(`/adventure/scene-${topic}.webp`)};
   return()=>{images.current={farm:null,level:null};};
  },[arcade,topic]);
  useEffect(()=>{
+  if(paused){jump.current=false;action.current=false;return;}
   const keyMap:Record<string,string>={a:'left',arrowleft:'left',d:'right',arrowright:'right',w:'jump',arrowup:'jump',' ':'jump',e:'action'};
   const down=(e:KeyboardEvent)=>{if(modal.current){if(!arcade&&e.key==='Escape'){e.preventDefault();dismiss();}return;}const target=e.target as HTMLElement;if(target?.closest('input,textarea,select,[contenteditable="true"]'))return;const k=keyMap[e.key.toLowerCase()];if(!k)return;if(target?.closest('button,a'))return;e.preventDefault();if(k==='jump'&&!e.repeat)jump.current=true;else if(k==='action'&&!e.repeat)action.current=true;else if(k==='left'||k==='right')held.current.add(k);};
   const up=(e:KeyboardEvent)=>{const k=keyMap[e.key.toLowerCase()];if(k)held.current.delete(k);};const clear=()=>{held.current.clear();jump.current=false;};window.addEventListener('keydown',down);window.addEventListener('keyup',up);window.addEventListener('blur',clear);
@@ -526,7 +665,10 @@ export default function InspirationPlatformer(props: Props){
     phraseVents.forEach(vent=>drawPhraseVent(c,vent,g.camera,time));
     phraseSurfaces(time,phraseDrops.current).forEach(surface=>drawPhraseSurface(c,surface,g.camera,time,phraseDrops.current.get(surface.x)));
     if(g.camera<65)drawPhraseGate(c,3-g.camera,'START','#75aaa1');
-    phraseBoxes.forEach((box,index)=>drawPhraseBox(c,box.x-g.camera,box.bottom,g.hit.includes(index),time));
+    phraseBoxes.forEach((box,index)=>{
+     drawExchange(c,g,index,time);
+     drawPhraseBox(c,box.x-g.camera,box.bottom,g.hit.includes(index),time,index);
+    });
     phraseEnemies.forEach(enemy=>{
      if(g.defeated.includes(enemy.x))return;
      drawEnemy(c,enemy,g.camera,time,theme);
@@ -547,22 +689,28 @@ export default function InspirationPlatformer(props: Props){
    frame.current=requestAnimationFrame(tick);
   }frame.current=requestAnimationFrame(tick);
   return()=>{cancelAnimationFrame(frame.current);last.current=0;window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',clear);held.current.clear();};
- },[arcade,begin,theme,platforms,bridges,gaps,boxes,enemies]);
+ },[arcade,begin,theme,platforms,bridges,gaps,boxes,enemies,paused]);
  const press=(key:string)=>(e:React.PointerEvent<HTMLButtonElement>)=>{e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId);if(key==='jump')jump.current=true;else held.current.add(key);};
  const release=(key:string)=>()=>held.current.delete(key);
- return mounted ? createPortal(<section className={arcade?'pixel-adventure pixel-adventure--arcade':'pixel-adventure'} aria-label={arcade?'Sentence Quest — Sentence Patterns':'CWrite inspiration game'}>
-  <div ref={stage} className="pixel-game-stage" tabIndex={0} aria-label={arcade?'Game area: Arrow keys or A and D to move, W or Space to jump':'Game area: A and D to move, W or space to jump, E to enter a door'}><canvas ref={canvas} width={W} height={H} aria-label={mode==='hub'?'Farm house with Story and Drama doors':arcade?'Side-scrolling adventure with sentence pattern boxes and creatures':'Side scrolling adventure with idea boxes and creatures'} />
+ return mounted && !paused ? createPortal(<section className={arcade?'pixel-adventure pixel-adventure--arcade':'pixel-adventure'} aria-label={arcade?'Dialogue Quest — Characters and dialogue':'CWrite inspiration game'}>
+  <div ref={stage} className="pixel-game-stage" tabIndex={0} aria-label={arcade?'Game area: Arrow keys or A and D to move, W or Space to jump':'Game area: A and D to move, W or space to jump, E to enter a door'}><canvas ref={canvas} width={W} height={H} aria-label={mode==='hub'?'Farm house with Story and Drama doors':arcade?'Jump into the three boxes from below to change what the two gulls say.':'Side scrolling adventure with idea boxes and creatures'} />
    <PixelAudio/>
    <header className="pixel-adventure-header">
-    <div><h2>{arcade?'Sentence Quest':mode==='hub'?'Choose your story door':'Your adventure begins →'}</h2>
+    <div><h2>{arcade?'Dialogue Quest':mode==='hub'?'Choose your story door':'Your adventure begins →'}</h2>
     {!arcade&&<p>{mode==='hub'?'Walk to a door and press E, or choose one below.':'Go right → A/D to move · W or Space to jump. Discover ideas and avoid spikes!'}</p>}</div>
-    <button type="button" className="pixel-back" onClick={onCancel}>{arcade?'← Back to Wonder Lab':'← Back to map'}</button>
+    {props.arcade ? <nav className="quest-nav" aria-label="Game navigation">
+      <button type="button" className="pixel-back" aria-label="My Backpack" title="My Backpack" onClick={props.onBackpack}><Backpack size={19}/></button>
+      <button type="button" className="pixel-back" aria-label="Back to Wonder Lab" title="Back to Wonder Lab" onClick={onCancel}><ArrowLeft size={19}/></button>
+    </nav> : <button type="button" className="pixel-back" onClick={onCancel}>← Back to map</button>}
    </header>
    {!props.arcade&&mode==='hub'&&<><div className="pixel-house-title">CWrite Inspiration House</div>{(['story','drama'] as const).map(doorKind=><div key={doorKind} className={`pixel-door-overlay ${doorKind}`}><button type="button" className="pixel-door-label" onClick={()=>begin(doorKind)} aria-label={`Enter ${doorKind} door${props.draftKinds?.includes(doorKind)?' · Continue draft':''}`}>{doorKind==='story'?'STORY':'DRAMA'}</button><button type="button" className="pixel-door-hitbox" onClick={()=>begin(doorKind)} aria-label={`Open ${doorKind} door`} />{nearDoor===doorKind&&<span className="pixel-enter-prompt" role="status"><kbd>E</kbd> Enter</span>}</div>)}</>}
-   {mode==='level'&&<div className="pixel-game-progress" role="progressbar" aria-label="Journey progress" aria-valuenow={progress}><span style={{width:`${progress}%`}}/></div>}
+   {mode==='level'&&<div className="pixel-game-progress" role="progressbar" aria-label="Journey progress" aria-valuenow={progress}>
+    <span style={{width:`${progress}%`}}/>
+    {arcade&&phraseBoxes.map((box,index)=><i key={box.x} className="quest-stop" data-lit={state.current.hit.includes(index)} style={{left:`${box.x/phraseEnd*100}%`,color:box.colour}}/>)}
+   </div>}
    {!props.arcade&&mode==='level'&&<><div className="pixel-level-name">{props.topicName} · {kind==='story'?'Story':'Drama'}</div>{doorPositions.start>=0&&doorPositions.start<480&&<span className="pixel-level-door-label" style={{left:`${doorPositions.start/480*100}%`}}>{kind==='story'?'STORY':'DRAMA'}</span>}{doorPositions.end>0&&doorPositions.end<480&&<span className="pixel-level-door-label" style={{left:`${doorPositions.end/480*100}%`}}>WRITE</span>}<button type="button" className="pixel-skip" onClick={()=>{held.current.clear();state.current.finished=true;setRecap(true);}}>{atDoor?'Enter writing door →':'Skip to writing →'}</button></>}
    {notice&&<div className="pixel-game-notice" role="status">{notice}</div>}
-   {arcade&&phraseHint&&!notice&&!phrase&&!recap&&<p className="phrase-first-instructions" role="status">Head right with the arrows and press Space to jump, or use the touch controls. Jump into the glowing boxes from below to collect sentence patterns.</p>}
+   {arcade&&phraseHint&&!notice&&!phrase&&!recap&&<p className="phrase-first-instructions" role="status">Go right → Jump into the boxes from below to change the gulls’ dialogue.<br/>Move with A/D or arrows. Jump with Space or JUMP.</p>}
    <div className="pixel-controls" aria-label="Touch controls"><button type="button" aria-label="Move left" onPointerDown={press('left')} onPointerUp={release('left')} onPointerCancel={release('left')} onLostPointerCapture={release('left')}>◀</button><button type="button" aria-label="Move right" onPointerDown={press('right')} onPointerUp={release('right')} onPointerCancel={release('right')} onLostPointerCapture={release('right')}>▶</button>{mode==='level'&&<button type="button" aria-label="Jump" onPointerDown={press('jump')}>JUMP ↑</button>}</div>
   </div>
   {!props.arcade&&clue!==null&&<PixelClue topic={topic} clue={theme.clues[clue]} onContinue={dismiss}/>}
@@ -573,10 +721,16 @@ export default function InspirationPlatformer(props: Props){
   >
    {phrase
     ? <CardSpread key={phrase.id} card={phrase} close={dismiss}/>
-    : <><h3 id="phrase-adventure-dialog-title">Run complete!</h3>
+    : <><h3 id="phrase-adventure-dialog-title">Dialogue Quest complete!</h3>
       {state.current.hit.length>0
-       ? <ul>{state.current.hit.map(index=><li key={index}><strong>{arcadePhraseCards[index].term}</strong> {arcadePhraseCards[index].example}</li>)}</ul>
-       : <p>Jump beneath the glowing boxes to find sentence patterns on your next run.</p>}
+       ? <div className="quest-recap">{state.current.hit.map(index=>{
+         const card=arcadePhraseCards[index];
+         return <div key={card.id}>
+          <img src={arcadeCardImage(card.id)} alt=""/>
+          <div><strong>{card.term}</strong><p>{card.meaning}</p></div>
+         </div>;
+        })}</div>
+       : <p>Jump into a glowing box from below to discover a new way to write dialogue.</p>}
       <div className="phrase-adventure-dialog-actions">
        <button type="button" autoFocus onClick={()=>{begin('story');requestAnimationFrame(()=>stage.current?.focus());}}>Play again</button>
        <button type="button" onClick={onCancel}>Back to Wonder Lab</button>

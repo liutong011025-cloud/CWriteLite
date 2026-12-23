@@ -21,7 +21,7 @@ const dispatchOrder: Record<ArcadeLevel, readonly ModuleKind[]> = {
 }
 const rescueTargets: Record<ArcadeLevel, readonly [number, number, number]> = { 0: [1, 2, 3], 1: [1, 3, 6] }
 
-export type StarAction = 'left' | 'right' | 'turn' | 'lower' | 'drop' | 'gravity'
+export type StarAction = 'left' | 'right' | 'turn' | 'lower' | 'drop' | 'gravity' | 'trade'
 export type StarPuzzle = {
   level: ArcadeLevel
   columns: number
@@ -29,6 +29,7 @@ export type StarPuzzle = {
   board: Cell[][]
   module: Module
   dispatch: number
+  traded: ModuleKind | null
   lines: number
   locks: number
   asteroidDirection: 1 | -1
@@ -90,11 +91,29 @@ export function createStarPuzzle(level: ArcadeLevel): StarPuzzle {
   const rows = level === 0 ? 12 : 13
   return {
     level, columns, rows, board: starterBoard(level, columns, rows), module: spawnModule(level, 0, columns),
-    dispatch: 0, lines: 0, locks: 0, asteroidDirection: -1, grounded: false, complete: false,
+    dispatch: 0, traded: null, lines: 0, locks: 0, asteroidDirection: -1, grounded: false, complete: false,
   }
 }
 
 export function rescueThresholds(level: ArcadeLevel) { return rescueTargets[level] }
+
+export function queuedModule(state: StarPuzzle) {
+  return state.traded ?? nextModuleKind(state.level, state.dispatch + 1)
+}
+
+// Preview only the lanes the current drop will close. The same milestones
+// govern rewards here and on lock, including a multi-row drop.
+export function landingLanes(state: StarPuzzle) {
+  const ghost = landingModule(state)
+  const counts = new Map<number, number>()
+  for (const [, dy] of modulePoints(ghost.kind, ghost.turn)) {
+    const row = ghost.y + dy
+    counts.set(row, (counts.get(row) ?? 0) + 1)
+  }
+  return [...counts].filter(([y, count]) => state.board[y].filter(cell => !cell).length === count)
+    .sort(([a], [b]) => b - a)
+    .map(([row], i) => ({ row, slot: rescueTargets[state.level].indexOf(state.lines + i + 1) }))
+}
 
 export function gravityDelay(state: StarPuzzle) {
   return Math.max(480, (state.level === 0 ? 1140 : 965) - state.lines * 39)
@@ -151,7 +170,9 @@ function lock(state: StarPuzzle, module: Module): StarMove {
   const dispatch = state.dispatch + 1
   const candidate: StarPuzzle = {
     ...state, board, lines: nextLines, locks, asteroidDirection: drift.direction,
-    dispatch, module: spawnModule(state.level, dispatch, state.columns), grounded: false, complete,
+    dispatch, traded: null,
+    module: { ...spawnModule(state.level, dispatch, state.columns), kind: queuedModule(state) },
+    grounded: false, complete,
   }
   const vented = !complete && !canFitModule(candidate, candidate.module)
   const resetBay = !vented ? candidate : {
@@ -167,6 +188,15 @@ function lock(state: StarPuzzle, module: Module): StarMove {
 export function moveStarPuzzle(state: StarPuzzle, action: StarAction): StarMove {
   if (state.complete) return stay(state)
   const { module } = state
+  if (action === 'trade') {
+    if (state.traded) return stay(state)
+    // A trade costs the next turn's choice. It cannot reset the fall timer.
+    for (const offset of [0, -1, 1, -2, 2]) {
+      const other = { ...module, x: module.x + offset, kind: queuedModule(state), turn: 0 }
+      if (canFitModule(state, other)) return stay({ ...state, module: other, traded: module.kind })
+    }
+    return stay(state)
+  }
   if (action === 'drop') return lock(state, landingModule(state))
   if (action === 'turn') {
     const turn = (module.turn + 1) % 4

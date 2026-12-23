@@ -1,7 +1,10 @@
 import { createHash } from 'node:crypto';
 import { NextResponse } from 'next/server';
-import { arcadeCardPacks, arcadeCards, arcadePhraseCards, arcadeProgressVersion, earlierRiverLevels, type ArcadeGameId } from '@/lib/arcade-cards';
-import { arcadeGameIds, mazeCardPacks, mazeCards, type ArcadeUnlockedLevels } from '@/lib/backpack-cards';
+import {
+    arcadeCardPacks, arcadeCards, arcadePhraseCards, arcadeProgressVersion,
+    earlierArcadePacks, earlierPhrases, earlierRiverLevels, type ArcadeGameId,
+} from '@/lib/arcade-cards';
+import { arcadeGameIds, earlierMazePacks, mazeCardPacks, mazeCards, type ArcadeUnlockedLevels } from '@/lib/backpack-cards';
 import { databaseUnavailable } from '@/lib/database-error';
 import { prisma } from '@/lib/prisma';
 import { currentUser } from '@/lib/session';
@@ -11,6 +14,31 @@ const MAZE_COMPLETION_EVENT = 'word_maze_level_completed';
 const ARCADE_CARD_EVENT = 'idea_arcade_card_collected';
 const ARCADE_COMPLETION_EVENT = 'idea_arcade_level_completed';
 const headers = { 'Cache-Control': 'private, no-store' };
+
+// A tab can stay open across a deployment. Keep the playable decks separate
+// from archived collectibles and check every level against one whole edition.
+type Deck = readonly { id: string }[];
+type Editions = readonly Deck[];
+const mazeEditions: Editions[] = mazeCardPacks.map(pack => [
+    pack.cards,
+    earlierMazePacks.find(earlier => earlier.id === pack.id)?.cards ?? [],
+]);
+const arcadeEditions = arcadeGameIds.map(game => ({
+    game,
+    levels: arcadeCardPacks[game].levels.map((cards, level): Editions => [
+        cards,
+        earlierArcadePacks[game].levels[level] ?? [],
+        ...(game === 'river-crossing' ? [earlierRiverLevels[level] ?? []] : []),
+    ]),
+}));
+
+function levelForCard(levels: readonly Editions[], cardId: string) {
+    return levels.findIndex(editions => editions.some(deck => deck.some(card => card.id === cardId)));
+}
+
+function hasCompleteDeck(editions: Editions, collectedIds: readonly string[]) {
+    return editions.some(deck => deck.length > 0 && deck.every(card => collectedIds.includes(card.id)));
+}
 
 function json(body: object, status = 200) {
     return NextResponse.json(body, { status, headers });
@@ -100,23 +128,17 @@ export async function POST(request: Request) {
 
         if ('id' in body) {
             const cardId = typeof body.id === 'string' ? body.id : '';
-            const mazeLevel = mazeCardPacks.findIndex(pack => pack.cards.some(card => card.id === cardId));
-            const arcadeGame = arcadeGameIds.find(game => arcadeCardPacks[game].levels.some(level =>
-                level.some(card => card.id === cardId),
-            ));
-            const phraseCard = arcadePhraseCards.some(card => card.id === cardId);
-            // Students may still have a crossing in progress in a tab opened before the update.
-            const earlierLevel = earlierRiverLevels.findIndex(cards => cards.some(card => card.id === cardId));
-            if (mazeLevel < 0 && !arcadeGame && !phraseCard && earlierLevel < 0) return json({ error: 'This card could not be found.' }, 400);
+            const mazeLevel = levelForCard(mazeEditions, cardId);
+            const arcade = arcadeEditions.map(({ game, levels }) => ({
+                game, level: levelForCard(levels, cardId),
+            })).find(entry => entry.level >= 0);
+            const phraseCard = arcadePhraseCards.some(card => card.id === cardId) || earlierPhrases.some(card => card.id === cardId);
+            if (mazeLevel < 0 && !arcade && !phraseCard) return json({ error: 'This card could not be found.' }, 400);
 
             const state = await backpackState(user.id);
-            if (earlierLevel > state.arcadeUnlockedLevels['river-crossing']) return json({ error: 'Finish the previous level first.' }, 403);
             if (mazeLevel > state.unlockedLevel) return json({ error: 'Finish the previous maze first.' }, 403);
-            if (arcadeGame) {
-                const level = arcadeCardPacks[arcadeGame].levels.findIndex(cards => cards.some(card => card.id === cardId));
-                if (level > state.arcadeUnlockedLevels[arcadeGame]) {
-                    return json({ error: 'Finish the previous level first.' }, 403);
-                }
+            if (arcade && arcade.level > state.arcadeUnlockedLevels[arcade.game]) {
+                return json({ error: 'Finish the previous level first.' }, 403);
             }
             const type = mazeLevel >= 0 ? MAZE_CARD_EVENT : ARCADE_CARD_EVENT;
             await recordEvent(user.id, eventId('idea-backpack', user.id, cardId), type, { cardId });
@@ -126,7 +148,7 @@ export async function POST(request: Request) {
             const state = await backpackState(user.id);
             if (levelIndex > state.unlockedLevel) return json({ error: 'Finish the previous maze first.' }, 403);
             const level = mazeCardPacks[levelIndex];
-            if (!level.cards.every(card => state.collectedIds.includes(card.id))) {
+            if (!hasCompleteDeck(mazeEditions[levelIndex], state.collectedIds)) {
                 return json({ error: 'Collect every card in this maze before finishing.' }, 409);
             }
             await recordEvent(user.id, eventId('idea-maze-completed', user.id, level.id), MAZE_COMPLETION_EVENT, { levelId: level.id });
@@ -135,15 +157,15 @@ export async function POST(request: Request) {
             if (!completion || typeof completion !== 'object' || !('game' in completion) || !('level' in completion)) {
                 return json({ error: 'This game level could not be found.' }, 400);
             }
-            const game = arcadeGameIds.find(id => id === completion.game);
+            const arcade = arcadeEditions.find(entry => entry.game === completion.game);
             const level = completion.level;
-            if (!game || typeof level !== 'number' || !Number.isInteger(level) || level < 0 || level >= arcadeCardPacks[game].levels.length) {
+            if (!arcade || typeof level !== 'number' || !Number.isInteger(level) || level < 0 || level >= arcade.levels.length) {
                 return json({ error: 'This game level could not be found.' }, 400);
             }
+            const { game } = arcade;
             const state = await backpackState(user.id);
             if (level > state.arcadeUnlockedLevels[game]) return json({ error: 'Finish the previous level first.' }, 403);
-            const completedEarlierRiver = game === 'river-crossing' && earlierRiverLevels[level].every(card => state.collectedIds.includes(card.id));
-            if (!completedEarlierRiver && !arcadeCardPacks[game].levels[level].every(card => state.collectedIds.includes(card.id))) {
+            if (!hasCompleteDeck(arcade.levels[level], state.collectedIds)) {
                 return json({ error: 'Collect every card in this level before finishing.' }, 409);
             }
             await recordEvent(user.id, arcadeCompletionId(user.id, game, level), ARCADE_COMPLETION_EVENT, { game, level, version: arcadeProgressVersion[game] });

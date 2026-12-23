@@ -50,7 +50,7 @@ const bear = [
   '.XWCHGGGHCWWX..',
   '..XXCCCCCCXX...',
   '.XHBLLLLLBBHX..',
-  '.XHBBLJLLBBHX..',
+  '.XHBBLLLLBBHX..',
   '..XBBBBBBBBX...',
   '...XHCCHHX.....',
   '..XCHX.XHCX....',
@@ -58,7 +58,7 @@ const bear = [
 ]
 const bearColors: Record<string, string> = {
   X: '#302b33', C: '#dca45e', W: '#fff0ce', H: '#f2c887',
-  N: '#4f3030', G: '#fff6df', B: '#274669', L: '#54769a', J: '#a4c78b',
+  N: '#4f3030', G: '#fff6df', B: '#274669', L: '#54769a',
 }
 
 function rect(c: Context, color: string, x: number, y: number, width: number, height: number) {

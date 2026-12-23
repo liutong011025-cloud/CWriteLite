@@ -9,6 +9,9 @@ import type {Character,DramaActor,DramaComicLayout,DramaProject,DramaScene,Story
 import {actorContribution,tableauProject,actorX,blankDramaScene,sceneTitle,removeDramaScene,DRAMA_ACTOR_WIDTH,dramaProblems,MAX_DRAMA_SCENES,withDrama} from '@/lib/drama';
 import {type DramaSuggestion,dramaSuggestions} from '@/lib/drama-suggestions';
 import {api,IdeaPackButton,Modal} from './common';
+import {BackpackItems, StageItems} from './backpack-items';
+import {Backpack} from 'lucide-react';
+import {addStageProp,MAX_DRAMA_PROPS} from '@/lib/drama';
 import CharacterPackCard from './character-pack-card';
 import DramaBubble from './drama-bubble';
 import DramaCoach from './drama-coach';
@@ -21,10 +24,11 @@ const clamp=(n:number,min:number,max:number)=>Math.max(min,Math.min(Math.max(min
 type Support=ReturnType<typeof dramaSuggestions>;
 const EMPTY_SUPPORT:Support={suggestions:[],keywords:[],question:''};
 
-export function DramaEditor({story,characters,onChange,onCreateCharacter,onDeleteCharacter,onContinue,onBack}:{story:Story;characters:Character[];onChange:(s:Story)=>void;onCreateCharacter:()=>void;onDeleteCharacter?:(character:Character)=>void;onContinue:()=>Promise<void>;onBack:()=>Promise<void>}){
+export function DramaEditor({story,collectedIds=[],characters,onChange,onCreateCharacter,onDeleteCharacter,onContinue,onBack}:{story:Story;collectedIds?:readonly string[];characters:Character[];onChange:(s:Story)=>void;onCreateCharacter:()=>void;onDeleteCharacter?:(character:Character)=>void;onContinue:()=>Promise<void>;onBack:()=>Promise<void>}){
     const project=tableauProject(story.canvas.drama!);
     const scene=project.scenes[project.activeScene]||project.scenes[0];
     const [selected,setSelected]=useState(''),[search,setSearch]=useState(''),[castOpen,setCastOpen]=useState(false);
+    const [itemsOpen,setItemsOpen]=useState(false);
     const [backgroundEditing,setBackgroundEditing]=useState(false);
     const [showDescriptionErrors,setShowDescriptionErrors]=useState(false);
     const descriptionInput=useRef<HTMLTextAreaElement>(null);
@@ -151,7 +155,9 @@ export function DramaEditor({story,characters,onChange,onCreateCharacter,onDelet
     return <div className="drama-page drama-workbench drama-tableau">
         <div className="drama-workbench-meta"><span><Theater size={20}/>Scene {project.activeScene+1} of {project.scenes.length}</span><label className="drama-title-field">Title<input aria-label="Drama title" value={story.title} onChange={e=>commit({...latest.current,title:e.target.value})} maxLength={120}/></label></div>
         <div className="drama-workspace">
-            <aside className="drama-cast"><header><UsersRound size={22}/><h2>My Cast</h2></header><div className="deck-pack-corner drama-cast-pack"><IdeaPackButton onClick={()=>setCastOpen(true)}/></div><div className="drama-chosen-cast">{scene.actors.map(a=>{const c=story.characterSnapshots.find(c=>c.id===a.characterId);return c?<div className="drama-cast-member" key={c.id}><button onClick={()=>{setSelected(c.id);}} aria-pressed={selected===c.id} aria-label={`Select ${c.name}`}><img src={actorImage(c)} alt=""/><b>{c.name}</b></button><button type="button" className="drama-cast-remove" aria-label={`Remove ${c.name} from this scene`} title="Remove from scene" onClick={()=>removeActor(c.id)}><Trash2 size={17}/></button></div>:null;})}</div><button className="outline-button" onClick={onCreateCharacter}><Plus size={18}/>Create a character</button></aside>
+            <aside className="drama-cast"><header><UsersRound size={22}/><h2>My Cast</h2></header><div className="deck-pack-corner drama-cast-pack"><IdeaPackButton onClick={()=>setCastOpen(true)}/></div><div className="drama-chosen-cast">{scene.actors.map(a=>{const c=story.characterSnapshots.find(c=>c.id===a.characterId);return c?<div className="drama-cast-member" key={c.id}><button onClick={()=>{setSelected(c.id);}} aria-pressed={selected===c.id} aria-label={`Select ${c.name}`}><img src={actorImage(c)} alt=""/><b>{c.name}</b></button><button type="button" className="drama-cast-remove" aria-label={`Remove ${c.name} from this scene`} title="Remove from scene" onClick={()=>removeActor(c.id)}><Trash2 size={17}/></button></div>:null;})}</div><button className="outline-button" onClick={onCreateCharacter}><Plus size={18}/>Create a character</button>
+              <button type="button" className="outline-button drama-add-item" onClick={()=>setItemsOpen(true)}><Backpack size={18}/>{scene.props?.length?`Stage items (${scene.props.length})`:'Add an item'}</button>
+            </aside>
             <section className="drama-stage-column">
                 <div className="drama-scenes-strip drama-scenes-header">
                     <nav className="drama-scene-navigation" aria-label="Drama scenes" style={{'--drama-other-scene-count':Math.min(project.scenes.length-1,3)} as React.CSSProperties}>
@@ -165,6 +171,7 @@ export function DramaEditor({story,characters,onChange,onCreateCharacter,onDelet
                 </div>
                 <div className={"drama-stage "+(selected?"has-word-editor":"")} ref={stage} onPointerDown={e=>{if(!(e.target as Element).closest('.drama-actor,.drama-bubble-anchor.is-editing,.drama-stage-add,.drama-background-controls'))setSelected('');}} aria-label={`Stage for ${scene.name}`} style={scene.backgroundImageUrl?{backgroundImage:`linear-gradient(#fff9ec12,#fff9ec12),url(${JSON.stringify(scene.backgroundImageUrl)})`,...(scene.backgroundImageUrl==='/adventure/world.webp' && adventureTopic(story.canvas.adventureTopic)?{backgroundSize:'cover, 250%',backgroundPosition:`center, ${adventureTopic(story.canvas.adventureTopic)!.viewX}% ${adventureTopic(story.canvas.adventureTopic)!.viewY}%`}:{})}:undefined}>
                     {!scene.backgroundImageUrl&&<div className="drama-stage-empty" aria-hidden="true"/>}
+                    {scene.backgroundImageUrl&&!backgroundEditing&&<StageItems key={scene.id} items={scene.props} onChange={props=>sceneChange({props})}/>}
                     {scene.backgroundImageUrl&&!backgroundEditing&&<button type="button" className="outline-button drama-background-edit drama-background-controls" onClick={()=>setBackgroundEditing(true)}><ImagePlus size={18}/>Edit background</button>}
                     {(!scene.backgroundImageUrl||backgroundEditing)&&<div className="drama-background-controls drama-background-form">
                         {scene.backgroundImageUrl&&<button type="button" className="icon-button drama-background-close" aria-label="Close background editor" onClick={()=>setBackgroundEditing(false)}><X size={18}/></button>}
@@ -197,6 +204,21 @@ export function DramaEditor({story,characters,onChange,onCreateCharacter,onDelet
                 <section className="drama-language"><header><h2><Sparkles size={21}/>AI Suggestions</h2></header><button className="purple-button drama-suggest-button" disabled={tipBusy||!scene.backgroundImageUrl||!scene.actors.length} onClick={()=>void suggest()}><Sparkles size={19}/>{tipBusy?'Thinking…':support.suggestions.length?'New suggestions':'Get suggestions'}</button><p className="drama-suggestion-focus">{line?(story.characterSnapshots.find(c=>c.id===selected)?.name+' · '+(line.kind==='thought'?'Thinks':'Says')):'Ideas for this scene'}</p><div className="drama-suggestion-results">{tipError&&<p role="alert" className="error-text">{tipError}</p>}{support.suggestions.map((idea,i)=>{const c=story.characterSnapshots.find(c=>c.id===idea.characterId);return <article className="drama-ai-idea" key={`${idea.characterId}-${i}`}><b>{c?.name} · {idea.kind==='thought'?'thinks':idea.kind==='action'?'acts':'speaks'}</b><p>{idea.prompt}</p>{idea.frame&&<button className="drama-frame drama-insert-frame" aria-label={"Use sentence frame: "+idea.frame} onClick={()=>chooseIdea(idea)}>{idea.frame}<ChevronRight size={18}/></button>}<div className="drama-word-bank">{idea.keywords.map(word=><span key={word}>{word}</span>)}</div></article>;})}{support.question&&<p className="drama-suggestion-question">{support.question}</p>}</div></section><div className="drama-review-action"><button type="button" className="purple-button drama-review-button" disabled={!!generating||reviewBusy} aria-busy={reviewBusy} onClick={()=>void next()}><Theater size={24}/>{reviewBusy?'Saving your scene…':'Review My Drama'}<ChevronRight size={23}/></button>{reviewNotice&&<p role="status" className="drama-review-notice">{reviewNotice}</p>}</div></aside>
         </div>
         <div className="drama-page-bottom"><button className="text-button" disabled={reviewBusy} onClick={()=>void onBack().catch(e=>toast.error(e.message))}>← Back to Writing Map</button></div>
+        {itemsOpen&&<Modal title="Add a stage item" onClose={()=>setItemsOpen(false)}>
+          {!scene.backgroundImageUrl ? <p>Choose a background to see your items on stage.</p> :
+            (scene.props?.length||0)>=MAX_DRAMA_PROPS ? <p>Remove an item from this scene to make room for another.</p> :
+            <p>Choose a prop, then drag it into place. Tap it to change its size.</p>}
+          <BackpackItems collectedIds={collectedIds} usedIds={scene.props?.map(item=>item.cardId)} full={(scene.props?.length||0)>=MAX_DRAMA_PROPS}
+            onRemove={id=>sceneChange({props:scene.props?.filter(item=>item.cardId!==id)})}
+            onAdd={card=>{
+              const updated=addStageProp(scene,card.id)
+              if(updated===scene){toast.error('Remove an item to make room first.');return}
+              sceneChange({props:updated.props})
+              if(!scene.backgroundImageUrl)toast.info('Item added. Choose your background to see it on stage.')
+              setSelected('')
+              setItemsOpen(false)
+            }}/>
+        </Modal>}
         {castOpen&&<Modal title="Your character pack" wide onClose={()=>setCastOpen(false)}><p className="drama-pack-intro">Choose who joins this scene.</p><label className="drama-cast-search"><Search size={18}/><input aria-label="Find a cast character" placeholder="Find a character…" value={search} onChange={e=>setSearch(e.target.value)}/></label><div className="drama-cast-picker drama-pack-library">{deck.map(c=><CharacterPackCard key={c.id} character={c} selected={scene.actors.some(a=>a.characterId===c.id)} onClick={()=>addActor(c)} onDelete={onDeleteCharacter?()=>onDeleteCharacter(c):undefined}/>)}{!deck.length&&<p>{characters.length?'No matching characters.':'Your shared pack is empty. Create a character to begin.'}</p>}</div><div className="drama-pack-actions"><button className="outline-button" onClick={onCreateCharacter}><Plus size={18}/>Create a character</button><button className="purple-button" onClick={()=>setCastOpen(false)}>Back to my scene<ChevronRight size={18}/></button></div></Modal>}
         {deleteScene&&<Modal title="Remove this scene?" onClose={()=>setDeleteScene(null)}><p>Remove this scene and its characters’ words? {project.scenes.length===1?"A new blank scene will be ready for you.":"Your other scenes will stay."}</p><button className="danger-button" onClick={()=>{trackProcess('REV_SCENE_REMOVE',{sceneId:deleteScene});editProject(p=>removeDramaScene(p,deleteScene,crypto.randomUUID()));setDeleteScene(null);}}>Remove scene</button></Modal>}
     </div>;

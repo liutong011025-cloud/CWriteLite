@@ -14,11 +14,11 @@ import './arcade-playground.css'
 const scenes = {
   'star-rescue': {
     Game: StarRescue,
-    hint: 'Use ← / → to move, ↑ to turn and Space to drop, or use the touch controls. Clear rows to collect verb tense cards.',
+    hint: '← → Move · ↑ Turn · Space Drop · C Trade. Line up a glowing row to discover a choice and its cost.',
   },
   'bubble-pop': {
     Game: BubblePop,
-    hint: 'The launcher aims by itself. Press Space or tap to fire. Match three bubbles to free the stars and collect proverbs.',
+    hint: 'Tap or press Space to fire. Match three of one colour. A gold trail leads to a story clue!',
   },
 } satisfies Record<Exclude<ArcadeGameId, 'river-crossing'>, { Game: ComponentType<ArcadeGameProps>; hint: string }>
 
@@ -38,7 +38,7 @@ export type ArcadePlaygroundProps = {
 
 export default function ArcadePlayground(props: ArcadePlaygroundProps) {
   if (props.game === 'river-crossing') return <RiverAdventure {...props} />
-  return <ClassicArcade {...props} game={props.game} />
+  return <ClassicArcade key={`${props.playerId}:${props.game}`} {...props} game={props.game} />
 }
 
 type Props = ArcadePlaygroundProps & { game: keyof typeof scenes }
@@ -64,7 +64,7 @@ function ClassicArcade({
     showedHint.current = true
     try {
       const version = arcadeProgressVersion[game]
-      const key = `cwrite-arcade-hint:${playerId}:${game}:v${version}`
+      const key = `cwrite-arcade-hint:${playerId}:${game}:v${version}:story-cards`
       if (localStorage.getItem(key)) return
       localStorage.setItem(key, 'seen')
     } catch {}
@@ -83,8 +83,16 @@ function ClassicArcade({
   return <section className="arcade-playground" data-arcade={game} aria-label={`${pack.title} — ${pack.topic}`}
     onKeyDownCapture={sound.unlock} onPointerDownCapture={sound.unlock}>
     <header className="arcade-game-header" aria-label="Game navigation">
+      {level !== null && unlockedLevel > 0 && <div role="group" className="arcade-levels" aria-label="Replay an unlocked level">
+        {([0, 1] as const).map(index => <button type="button" key={index} disabled={paused || level === index}
+          aria-pressed={level === index} aria-label={`Level ${index + 1}`} title={`Level ${index + 1}`}
+          onClick={() => { setLevel(index); sound.play('start') }}>{index + 1}</button>)}
+      </div>}
       <button type="button" aria-label={sound.enabled ? 'Mute game sound' : 'Turn on game sound'}
-        title={sound.enabled ? 'Mute game sound' : 'Turn on game sound'} onClick={sound.toggle}>
+        title={sound.enabled ? 'Mute game sound' : 'Turn on game sound'} onClick={event => {
+          sound.toggle()
+          event.currentTarget.closest('section')?.querySelector('canvas')?.focus({ preventScroll: true })
+        }}>
         {sound.enabled ? <Volume2 size={19} aria-hidden="true" /> : <VolumeX size={19} aria-hidden="true" />}
       </button>
       <button type="button" onClick={onBackpack} aria-label="My Backpack" title="My Backpack"><Backpack size={20} aria-hidden="true" /></button>

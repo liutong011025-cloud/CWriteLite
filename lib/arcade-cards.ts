@@ -1,3 +1,5 @@
+import { dialogueCards, plotLevels, popLevels } from './wonder-cards'
+
 // These IDs are already stored in student backpacks. Keep their original text and artwork.
 export const earlierRiverLevels = [
   [
@@ -94,7 +96,7 @@ export function riverArt(card: RiverCard, back = false) {
   return '/idea-playground/river/' + card.art + (back ? '-back' : '') + '.webp'
 }
 
-export const arcadeCardPacks = {
+export const earlierArcadePacks = {
   "river-crossing": {
     title: "What If? River Crossing",
     topic: "Story Ideas",
@@ -212,7 +214,7 @@ export const arcadeCardPacks = {
   },
 } as const
 
-export const arcadePhraseCards = [
+export const earlierPhrases = [
   {
     id: "phrase-when",
     term: "When …",
@@ -236,8 +238,18 @@ export const arcadePhraseCards = [
   },
 ] as const
 
-// Keep cards students already collected before the games gained dedicated topics.
+export const arcadeCardPacks = {
+  'river-crossing': earlierArcadePacks['river-crossing'],
+  'star-rescue': {title: 'Plot Stack', topic: 'Choices & Consequences', levels: plotLevels},
+  'bubble-pop': {title: 'Opening & Ending Pop', topic: 'Story Beginnings & Endings', levels: popLevels},
+} as const
+export const arcadePhraseCards = dialogueCards
+
+// Preserve existing collections and the artwork they originally unlocked.
 export const archivedArcadeCards = [
+  ...earlierPhrases,
+  ...earlierArcadePacks['star-rescue'].levels.flat(),
+  ...earlierArcadePacks['bubble-pop'].levels.flat(),
   ...earlierRiverLevels.flat(),
   {
     id: "river-misty-bank",
@@ -351,6 +363,7 @@ export const arcadeCards: readonly ArcadeCard[] = [
 
 export function arcadeCardImage(id: ArcadeCardId) {
   const card = arcadeCards.find(item => item.id === id)
+  if (card && 'series' in card) return '/idea-playground/wonder/' + card.art + '.webp'
   if (card && 'prompt' in card) return riverArt(card)
   return `/idea-playground/cards/${card && 'art' in card ? card.art : id}.webp`
 }

@@ -13,6 +13,7 @@ export function dramaComicSource(story: ComicStory) {
             bubbles:scene.comicLayout.bubbles.map(({characterId,left,top,width,height,side,anchor,fontSize})=>({characterId,left,top,width,height,side,anchor,fontSize})),
         } : undefined,
         actors: scene.actors.map(({characterId, x, y, scale, flipped}) => ({characterId, x, y, scale, flipped})),
+        ...(scene.props?.length ? {props:scene.props.map(({cardId,x,y,size})=>({cardId,x,y,size}))} : {}),
         lines: scene.lines.filter(line => line.text.trim()).map(({characterId, kind, text}) => ({characterId, kind, text: text.trim()})),
     }));
     const used = new Set(scenes.flatMap(scene => scene.actors.map(actor => actor.characterId)));

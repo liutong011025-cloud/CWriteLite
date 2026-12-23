@@ -2,7 +2,12 @@
 
 import {CardSpread} from '@/components/lite/card-practice'
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
-import { ArrowLeft, ArrowRight, Backpack, Sparkles, Volume2, VolumeX } from 'lucide-react'
+import {
+  ArrowLeft, ArrowRight, AudioLines, Backpack, Bell, CloudRain, Croissant, Ear,
+  Eclipse, Flashlight, FlaskRound, FlipVertical2, Flower2, Footprints, Hand, Hourglass,
+  LockKeyhole, Music2, Palette, RotateCcw, ScanEye, Snail, Snowflake, Telescope,
+  Thermometer, Volume2, VolumeOff, VolumeX, Waves, Wind, ZoomIn, type LucideIcon,
+} from 'lucide-react'
 import { backpackCardImage, type BackpackCardId } from '@/lib/backpack-cards'
 import { useWordMazeSound } from '@/hooks/use-word-maze-sound'
 import { advance, height, levels, mazeMural, newRound, spotlightPhase, width, type Direction, type MazeLevel, type Round } from '@/lib/word-maze-levels'
@@ -27,9 +32,9 @@ const keyDirections = new Map<string, Direction>([
 ])
 
 const letters = {
-  W: ['10001', '10001', '10001', '10001', '10101', '11011', '10001'],
-  O: ['01110', '10001', '10001', '10001', '10001', '10001', '01110'],
-  R: ['11110', '10001', '10001', '11110', '10100', '10010', '10001'],
+  T: ['11111', '00100', '00100', '00100', '00100', '00100', '00100'],
+  I: ['111', '010', '010', '010', '010', '010', '111'],
+  L: ['10000', '10000', '10000', '10000', '10000', '10000', '11111'],
   D: ['11110', '10001', '10001', '10001', '10001', '10001', '11110'],
   M: ['10001', '11011', '10101', '10101', '10001', '10001', '10001'],
   A: ['01110', '10001', '10001', '11111', '10001', '10001', '10001'],
@@ -38,7 +43,7 @@ const letters = {
   ' ': Array<string>(7).fill('00'),
 } as const
 const titleRows = Array.from({ length: 7 }, (_, row) =>
-  (['W', 'O', 'R', 'D', ' ', 'M', 'A', 'Z', 'E'] as const).map(letter => letters[letter][row]).join('0'),
+  (['D', 'E', 'T', 'A', 'I', 'L', ' ', 'M', 'A', 'Z', 'E'] as const).map(letter => letters[letter][row]).join('0'),
 )
 const titlePixels = titleRows.join('').split('')
 const boardSize = { '--maze-columns': width, '--maze-rows': height } as CSSProperties
@@ -52,6 +57,47 @@ const muralPosition = {
 
 function tilePosition(cell: number) {
   return { left: `${cell % width / width * 100}%`, top: `${Math.floor(cell / width) / height * 100}%` }
+}
+
+type DetailId = MazeLevel['cards'][number]['id']
+
+const detailSymbols = {
+  'change-detail': ScanEye,
+  'mist-bell': Bell,
+  'catch-sound': Ear,
+  'zoom-in': ZoomIn,
+  'show-texture': Hand,
+  'follow-scent': Flower2,
+  'hear-distance': AudioLines,
+  'scent-bottle': FlaskRound,
+  'move-water': Waves,
+  'feel-touch': Footprints,
+  'taste-air': Wind,
+  'light-dark': Flashlight,
+  'lantern-colour': Palette,
+  'snow-mitten': Snowflake,
+  'smell-memory': Croissant,
+  'shadow-shape': Eclipse,
+  'sound-pattern': Music2,
+  'first-cold': CloudRain,
+  'tiny-view': Snail,
+  'star-spyglass': Telescope,
+  'mirror-sky': FlipVertical2,
+  'sudden-quiet': VolumeOff,
+  'warm-cold': Thermometer,
+  'passing-time': Hourglass,
+} satisfies Record<DetailId, LucideIcon>
+
+const mazeTips = {
+  'garden-trail': 'Follow the one-way arrows.',
+  'seaside-tunnels': 'Wait for the tide gates to open.',
+  'lantern-town': 'Step on a diamond to switch gates. Lanterns keep you safe.',
+  'star-observatory': 'Use the matching portals. Cross when the searchlights go dark.',
+} satisfies Record<MazeLevel['id'], string>
+
+function DetailSymbol({ id }: { id: DetailId }) {
+  const Icon = detailSymbols[id]
+  return <Icon aria-hidden="true" strokeWidth={2.5} />
 }
 
 function wallTrim(cells: MazeLevel['cells'], cell: number) {
@@ -76,13 +122,13 @@ export default function WordMaze({
   const level = levelIndex === null ? null : levels[levelIndex]
 
   useEffect(() => {
-    if (!progressLoading && !progressFailed) setLevelIndex(current => current ?? unlockedLevel)
+    if (!progressLoading && !progressFailed) setLevelIndex(current => current ?? Math.min(unlockedLevel, levels.length - 1))
   }, [progressLoading, progressFailed, unlockedLevel])
 
   useEffect(() => {
     if (!level || paused || hintedPlayer.current === playerId) return
     hintedPlayer.current = playerId
-    const storageKey = `cwrite-word-maze-hint:${playerId}`
+    const storageKey = `cwrite-detail-maze-hint:${playerId}`
     try {
       if (localStorage.getItem(storageKey)) return
       localStorage.setItem(storageKey, 'seen')
@@ -94,7 +140,7 @@ export default function WordMaze({
 
   useEffect(() => {
     if (!showHint) return
-    const timer = window.setTimeout(() => setShowHint(false), 3400)
+    const timer = window.setTimeout(() => setShowHint(false), 5600)
     return () => window.clearTimeout(timer)
   }, [showHint])
 
@@ -102,12 +148,19 @@ export default function WordMaze({
     setLevelIndex(current => current === null ? current : Math.min(current + 1, levels.length - 1))
   }, [])
 
-  return <section className="word-maze" data-maze={level?.id ?? levels[0].id} aria-label="Word Maze — Vocabulary">
+  function replay() {
+    setLevelIndex(0)
+  }
+
+  return <section className="word-maze" data-maze={level?.id ?? levels[0].id} aria-label="Detail Maze — Sensory details">
     <header className="word-maze-header" aria-label="Game navigation">
       <button type="button" className="word-maze-icon-button" onClick={onBack} aria-label="Back to Wonder Lab" title="Back to Wonder Lab">
         <ArrowLeft size={21} aria-hidden="true" />
       </button>
       <div className="word-maze-header-actions">
+        {!!levelIndex && <button type="button" className="word-maze-icon-button" onClick={replay} aria-label="Replay from the first maze" title="Replay from the first maze">
+          <RotateCcw size={19} aria-hidden="true" />
+        </button>}
         <button type="button" className="word-maze-icon-button" onClick={sound.toggle} aria-label={sound.enabled ? 'Mute game sound' : 'Turn on game sound'} title={sound.enabled ? 'Mute game sound' : 'Turn on game sound'}>
           {sound.enabled ? <Volume2 size={19} aria-hidden="true" /> : <VolumeX size={19} aria-hidden="true" />}
         </button>
@@ -124,6 +177,8 @@ export default function WordMaze({
         paused={paused}
         onCollect={onCollect}
         onCompleteLevel={onCompleteLevel}
+        onReplay={replay}
+        onBack={onBack}
         onNext={levelIndex === levels.length - 1 ? undefined : advanceLevel}
         unlockSound={sound.unlock}
         playSound={sound.play}
@@ -139,11 +194,12 @@ export default function WordMaze({
 }
 
 function MazeRound({
-  level, showHint, onCollect, onCompleteLevel, paused, onNext, unlockSound, playSound,
-}: Pick<WordMazeProps, 'onCollect' | 'onCompleteLevel' | 'paused'> & {
+  level, showHint, onCollect, onCompleteLevel, paused, onNext, onReplay, onBack, unlockSound, playSound,
+}: Pick<WordMazeProps, 'onCollect' | 'onCompleteLevel' | 'paused' | 'onBack'> & {
   level: MazeLevel
   showHint: boolean
   onNext?: () => void
+  onReplay: () => void
   unlockSound: ReturnType<typeof useWordMazeSound>['unlock']
   playSound: ReturnType<typeof useWordMazeSound>['play']
 }) {
@@ -193,8 +249,11 @@ function MazeRound({
 
   function closeCard() {
     readingCard.current = false
+    requested.current = null
     cardDialog.current?.close()
     setPickup(null)
+    // Let the reader choose a new direction before the maze starts moving again.
+    update({ ...live.current, status: 'ready', heading: null })
     board.current?.focus({ preventScroll: true })
   }
 
@@ -208,7 +267,7 @@ function MazeRound({
     unlockSound()
     requested.current = direction
     if (live.current.status === 'ready' || live.current.status === 'caught') {
-      if (live.current.status === 'ready') playSound('start')
+      if (live.current.tick === 0) playSound('start')
       update({ ...live.current, status: 'playing' })
     }
   }, [paused, playSound, unlockSound, update])
@@ -240,6 +299,8 @@ function MazeRound({
         readingCard.current = true
         setPickup(foundId)
         playSound('card')
+      } else if (next.status === 'playing' && (level.portals.has(next.player) && previous.player !== next.player || previous.switchActive !== next.switchActive)) {
+        playSound('launch')
       }
     }, 143)
     return () => window.clearInterval(timer)
@@ -286,7 +347,6 @@ function MazeRound({
   }
 
   const foundCard = level.cards.find(card => card.id === pickup)
-  const pickupPosition = pickup ? [...level.cardAt].find(([, card]) => card.id === pickup)?.[0] : undefined
   const openGate = round.found.size === level.cards.length
 
   return <>
@@ -296,9 +356,10 @@ function MazeRound({
           className="word-maze-board"
           style={boardSize}
           role="group"
-          aria-label="Word Maze game board"
-          aria-description="Move with arrow keys, WASD, or a swipe. Press Space or tap to wait. Follow the one-way arrows and stay out of lit searchlights. Collect every star card and reach the exit."
+          aria-label="Detail Maze game board"
+          aria-description={`${level.description} Move with arrow keys, WASD or a swipe. Press Space or tap to wait. Avoid beetles. ${mazeTips[level.id]} Collect five writing moves and one story item to unlock the exit.`}
           data-player-cell={round.player}
+          data-hint-top={Math.floor(round.player / width) >= height - 4}
           data-round-status={round.status}
           ref={board}
           tabIndex={0}
@@ -328,15 +389,25 @@ function MazeRound({
               >
                 {round.lights.has(index) && <i className="word-maze-light" />}
                 {feature?.symbol && <i className="word-maze-feature-icon">{feature.symbol}</i>}
-                {card && !round.found.has(card.id) && <i className="word-maze-token">✦</i>}
-                {tile === 'X' && <i className={openGate ? 'word-maze-exit is-open' : 'word-maze-exit'}>➜</i>}
+                {card && !round.found.has(card.id) && <i className="word-maze-token" data-item={card.kind === 'Story item'} title={card.term}>
+                  <DetailSymbol id={card.id} />
+                </i>}
+                {tile === 'X' && <i className={openGate ? 'word-maze-exit is-open' : 'word-maze-exit'}>
+                  {openGate ? <ArrowRight strokeWidth={3} /> : <LockKeyhole />}
+                </i>}
               </span>
             })}
           </div>
-          <div className="word-maze-title-mosaic" style={muralPosition} aria-hidden="true">
-            <div className="word-maze-title-pixels">
+          <div className="word-maze-title-mosaic" style={muralPosition} data-unlocked={openGate}>
+            <div className="word-maze-title-pixels" aria-hidden="true">
               {titlePixels.map((pixel, index) => <span key={index} data-lit={pixel === '1' || undefined} />)}
             </div>
+            <div className="detail-trail" aria-hidden="true">
+              {level.cards.map(card => <i key={card.id} data-found={round.found.has(card.id)} data-item={card.kind === 'Story item'}>
+                <DetailSymbol id={card.id} />
+              </i>)}
+            </div>
+            <span className="sr-only" role="status">{round.found.size} of {level.cards.length} detail cards found. {openGate && 'Exit open.'}</span>
           </div>
           <div className="word-maze-mover word-maze-player" style={tilePosition(round.player)} data-facing={round.heading ?? 'right'} data-moving={round.status === 'playing' && !!round.heading} data-grace={round.grace > 0} aria-hidden="true">
             <img src="/idea-playground/guide-word-maze-overhead.webp" alt="" draggable={false} />
@@ -344,13 +415,28 @@ function MazeRound({
           {round.beetles.map((beetle, index) => <div className="word-maze-mover" style={tilePosition(beetle.cell)} key={index} aria-hidden="true">
             <i className={`word-maze-beetle word-maze-beetle-${index}`} />
           </div>)}
-          {pickupPosition !== undefined && <div className="word-maze-mover word-maze-collection" key={pickup} style={tilePosition(pickupPosition)} aria-hidden="true"><i /></div>}
-          {showHint && !pickup && <p className="word-maze-first-hint" role="status">Use the arrow keys or swipe to move. Press Space or tap to wait. Collect the word cards to open the exit.</p>}
+          {!pickup && round.lastCard && round.grace > 0 && round.status === 'ready' && <div className="word-maze-mover word-maze-collection" key={round.lastCard} style={tilePosition(round.player)} aria-hidden="true"><i /></div>}
+          {showHint && !pickup && round.found.size === 0 && round.status !== 'caught' && <p className="word-maze-first-hint" role="status">
+            Find six cards to open the exit. Dodge the beetles!<br/>
+            Use arrows, WASD or a swipe. Press Space or tap to wait.
+          </p>}
+          {round.status === 'ready' && round.lastCard && (openGate || round.found.size <= 2) && <p className="word-maze-first-hint" role="status">
+            {openGate ? 'Exit open! Reach the green arrow.' : round.found.size === 1
+              ? 'Move to keep exploring. Your glow protects you for a moment.'
+              : mazeTips[level.id]}
+          </p>}
           {round.status === 'caught' && round.caughtByLight && <p className="word-maze-searchlight-note" role="status">Searchlight spotted you. Wait until it goes dark.</p>}
+          {round.status === 'caught' && !round.caughtByLight && <p className="word-maze-searchlight-note" role="status">Caught! Your cards are safe. Move to try again.</p>}
           {round.status === 'won' && <div className="word-maze-status" role="status">
             {completion === 'error'
               ? <><span>Your progress is waiting to be saved.</span><button type="button" onClick={saveCompletion}>Retry save</button></>
-              : onNext ? 'Opening the next maze…' : completion === 'ready' ? 'All mazes complete!' : 'Saving your progress…'}
+              : onNext ? 'Opening the next maze…' : completion === 'ready' ? <>
+                <span>All four mazes complete!</span>
+                <div className="detail-finish">
+                  <button type="button" onClick={onReplay}><RotateCcw size={16} /> Play again</button>
+                  <button type="button" onClick={onBack}>Wonder Lab <ArrowRight size={16} /></button>
+                </div>
+              </> : 'Saving your progress…'}
           </div>}
         </div>
       </div>
@@ -358,7 +444,7 @@ function MazeRound({
     <dialog
       className="word-maze-card-dialog"
       ref={cardDialog}
-      aria-label="Card found"
+      aria-label={foundCard ? `Found ${foundCard.term}` : 'Card found'}
       onCancel={event => { event.preventDefault(); closeCard() }}
     >
       {foundCard && <CardSpread key={foundCard.id} card={foundCard} close={closeCard}/>}

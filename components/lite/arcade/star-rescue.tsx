@@ -1,11 +1,12 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react'
-import { ArrowDown, ArrowLeft, ArrowRight, RotateCw } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowLeftRight, RotateCw } from 'lucide-react'
+import { rewardMark } from './arcade-rewards'
 import { arcadeCardPacks } from '@/lib/arcade-cards'
 import type { ArcadeGameProps, ArcadeSlot } from './arcade-game-types'
 import {
-  createStarPuzzle, gravityDelay, landingModule, modulePoints, moveStarPuzzle, nextModuleKind,
+  createStarPuzzle, gravityDelay, landingModule, landingLanes, modulePoints, moveStarPuzzle, queuedModule,
   rescueThresholds, type StarAction, type StarMove, type StarPuzzle,
 } from './star-rescue-engine'
 
@@ -18,7 +19,7 @@ type Trail = { module: StarPuzzle['module']; landedAt: number; started: number }
 const art = '/idea-playground/game-scenes'
 const keys: Partial<Record<string, StarAction>> = {
   ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
-  ArrowUp: 'turn', KeyW: 'turn', ArrowDown: 'lower', KeyS: 'lower', Space: 'drop',
+  ArrowUp: 'turn', KeyW: 'turn', ArrowDown: 'lower', KeyS: 'lower', Space: 'drop', KeyC: 'trade',
 }
 const color: Record<NonNullable<StarPuzzle['board'][number][number]>, Color> = {
   beam: { lit: '#a9f7f1', paint: '#388f9a', shade: '#2d626e', frame: '#142f4a' },
@@ -131,6 +132,20 @@ function drawBay(ctx: CanvasRenderingContext2D, state: StarPuzzle, bay: Bay, now
     for (const [px, py] of modulePoints(state.module.kind, state.module.turn)) {
       drawCrate(ctx, state.module.kind, x + (px + state.module.x) * cell, y + (py + state.module.y) * cell, cell, true)
     }
+    for (const { row, slot } of landingLanes(state)) {
+      const lane = y + row * cell
+      const glow = slot < 0 ? '#a4f5ff' : '#ffde82'
+      rect(ctx, glow + '33', x, lane + 1, width, cell - 2)
+      rect(ctx, glow, x, lane, width, 2)
+      rect(ctx, glow, x, lane + cell - 2, width, 2)
+      if (slot >= 0) {
+        for (const rx of [x - 6, x + width + 6]) {
+          diamond(ctx, rx, lane + cell / 2, Math.min(cell / 2, 13), '#ffc867')
+          diamond(ctx, rx, lane + cell / 2, Math.min(cell / 2, 11), '#412d51')
+          rewardMark(ctx, 'plot', state.level, slot, rx, lane + cell / 2, Math.min(cell * .7, 16))
+        }
+      }
+    }
   }
   if (flash && now < flash.end) {
     const phase = (now - flash.started) / (flash.end - flash.started)
@@ -140,10 +155,19 @@ function drawBay(ctx: CanvasRenderingContext2D, state: StarPuzzle, bay: Bay, now
       rect(ctx, '#e7ffc4', x + 1, yy + cell * phase / 2, width - 2, cell - cell * phase)
       rect(ctx, '#ffdfa3', x, yy + cell / 2, width, 4)
       for (let part = 0; part < 15; part++) {
-        diamond(ctx, x + 10 + ((part + 1) * 83) % (width - 18), yy + cell / 2 + ((part * 31) % 62 - 31) * phase, 2, '#fff3b9')
+        diamond(ctx, x + 10 + ((part + 1) * 83) % (width - 18), yy + cell / 2 + ((part * 31) % 67 - 37) * phase, 3, '#fff3b9')
       }
     }
     ctx.globalAlpha = 1
+    flash.slots.forEach((slot, i) => {
+      const origin = y + (flash.rows[flash.rows.length - 1] + .5) * cell
+      const lift = Math.sin(phase * Math.PI / 2)
+      const center = x + width / 2 + (i - (flash.slots.length - 1) / 2) * cell * 1.5
+      const cy = origin + (y + height * .55 - origin) * lift
+      diamond(ctx, center, cy, cell * .74, '#ffcf70')
+      diamond(ctx, center, cy, cell * .65, '#3b2948')
+      rewardMark(ctx, 'plot', state.level, slot, center, cy, cell)
+    })
   }
 }
 
@@ -171,46 +195,66 @@ function drawAgent(ctx: CanvasRenderingContext2D, image: HTMLImageElement, x: nu
 
 function drawProgress(ctx: CanvasRenderingContext2D, state: StarPuzzle, x: number, y: number, gap: number) {
   for (const [index, target] of rescueThresholds(state.level).entries()) {
-    diamond(ctx, x + index * gap, y, 9, '#536181')
-    diamond(ctx, x + index * gap, y, 6, target <= state.lines ? '#ffe9a4' : '#293850')
-    if (target <= state.lines) diamond(ctx, x + index * gap, y, 3, '#fff3cd')
+    const cx = x + index * gap
+    const r = gap < 30 ? 10 : 16
+    const done = target <= state.lines
+    diamond(ctx, cx, y, r, done ? '#ffe9a4' : '#586f91')
+    diamond(ctx, cx, y, r - 2, done ? '#915c36' : '#21344e')
+    ctx.globalAlpha = done ? 1 : .58
+    rewardMark(ctx, 'plot', state.level, index, cx, y, r * 1.3)
+    ctx.globalAlpha = 1
   }
 }
 
 function drawInstruments(ctx: CanvasRenderingContext2D, state: StarPuzzle, bay: Bay, agent: HTMLImageElement, width: number) {
   const { x, y, wide, height } = bay
   const accent = state.level ? '#c7acee' : '#a7dedb'
-  const next = nextModuleKind(state.level, state.dispatch + 1)
+  const next = queuedModule(state)
   const rowGoal = rescueThresholds(state.level)[2]
   const score = state.lines + ' / ' + rowGoal
   if (wide) {
-    const left = x - 205
-    text(ctx, arcadeCardPacks['star-rescue'].title, left, y + 30, 35)
-    text(ctx, 'Rows cleared', left, y + 72, 16, accent)
-    text(ctx, score, left, y + 119, 34)
-    drawProgress(ctx, state, left + 10, y + 151, 28)
-    text(ctx, state.level ? 'Asteroid drifts' : 'Fill rows to recover cards', left, y + 188, 13, '#d7d7ea')
-    if (state.level) text(ctx, 'every other drop', left, y + 207, 13, '#d7d7ea')
-
-    // CAgent waits by the controls for visitors standing in front of the cargo bay.
-    drawAgent(ctx, agent, left - 9, y + height - 57, Math.min(170, height * .32))
-    vesselPanel(ctx, left - 8, y + height - 51, 170, 49, accent)
-    text(ctx, '← →  Move   ↑  Turn', left + 4, y + height - 28, 12, '#d4deed')
-    text(ctx, 'Space  Drop', left + 4, y + height - 12, 12, '#d4deed')
+    const left = x - 213
+    const goal = rescueThresholds(state.level).findIndex(target => target > state.lines)
+    vesselPanel(ctx, left - 16, y - 10, 193, 189, accent)
+    text(ctx, arcadeCardPacks['star-rescue'].title, left, y + 30, 28)
+    text(ctx, 'Rows', left, y + 62, 16, accent)
+    text(ctx, score, left + 79, y + 64, 23)
+    drawProgress(ctx, state, left + 19, y + 93, 60)
+    text(ctx, goal < 0 ? 'All three collected!' : 'Row ' + rescueThresholds(state.level)[goal] + ' unlocks', left, y + 133, 13, accent)
+    ctx.save()
+    ctx.font = '900 15px Nunito, system-ui, sans-serif'
+    ctx.fillStyle = '#ffe4a2'
+    if (goal >= 0) ctx.fillText(arcadeCardPacks['star-rescue'].levels[state.level][goal].term, left, y + 155, 160)
+    ctx.restore()
+    if (height > 325) drawAgent(ctx, agent, left - 9, y + height - 65, Math.min(170, height - 259))
+    if (height > 250) {
+      vesselPanel(ctx, left - 16, y + height - 61, 193, 61, accent)
+      text(ctx, '← →  Move    ↑  Turn', left, y + height - 34, 13, '#d4deed')
+      text(ctx, 'Space  Drop   C  Trade', left, y + height - 14, 13, '#d4deed')
+    }
 
     const right = x + bay.width + 28
-    vesselPanel(ctx, right, y - 10, 116, 114, accent)
-    text(ctx, 'Next module', right + 13, y + 18, 13, accent)
-    for (const [mx, my] of modulePoints(next, 0)) drawCrate(ctx, next, right + 47 + mx * 19, y + 54 + my * 19, 19)
+    const top = Math.max(y, 67)
+    vesselPanel(ctx, right, top, 156, 145, accent)
+    text(ctx, 'Next block', right + 40, top + 28, 15, accent)
+    for (const [mx, my] of modulePoints(next, 0)) drawCrate(ctx, next, right + 67 + mx * 22, top + 59 + my * 22, 22)
+    text(ctx, state.traded ? 'Trade used' : 'C  Trade once', right + 30, top + 126, 14, state.traded ? '#a8a7b6' : '#ffdb8f')
+    if (state.level && height > 240) {
+      vesselPanel(ctx, right, top + 157, 156, 60, accent)
+      drawCrate(ctx, 'asteroid', right + 11, top + 173, 29)
+      text(ctx, 'Asteroid drift', right + 45, top + 184, 13)
+      text(ctx, state.locks % 2 ? 'Next drop!' : 'In 2 drops', right + 45, top + 202, 13, accent)
+    }
   } else {
     const left = Math.max(12, Math.min(32, x - 8))
-    drawAgent(ctx, agent, left, 60, 47)
-    text(ctx, arcadeCardPacks['star-rescue'].title, left + 44, 43, Math.min(26, (width - 173) / 8), '#ffedc5')
-    text(ctx, 'Rows ' + score, x, y - 32, 15, '#ffedc5')
-    drawProgress(ctx, state, x + 10, y - 16, 22)
-    const right = x + bay.width
-    text(ctx, 'Next', right - 78, y - 25, 14, accent)
-    for (const [mx, my] of modulePoints(next, 0)) drawCrate(ctx, next, right - 18 + mx * 11, y - 24 + my * 11, 11)
+    if (width > 420) drawAgent(ctx, agent, left, 53, 42)
+    text(ctx, arcadeCardPacks['star-rescue'].title, left + (width > 420 ? 44 : 0), 36, Math.min(26, Math.max(13, (width - 203) / 8)), '#ffedc5')
+    const meterX = Math.min(x, width / 2 - 91)
+    text(ctx, 'Rows ' + score, meterX, y - 36, 14, '#ffedc5')
+    drawProgress(ctx, state, meterX + 9, y - 23, 22)
+    const right = width - meterX
+    text(ctx, 'Next', right - 78, y - 26, 14, accent)
+    for (const [mx, my] of modulePoints(next, 0)) drawCrate(ctx, next, right - 23 + mx * 10, y - 34 + my * 10, 10)
   }
 }
 
@@ -220,10 +264,10 @@ const controlStyle = {
   color: '#fff2d5', background: '#213550ee', touchAction: 'manipulation',
 } as const
 
-export default function StarRescue({ level, paused, onCollect, onComplete }: ArcadeGameProps) {
+export default function StarRescue({ level, paused, onCollect, onComplete, onEffect }: ArcadeGameProps) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const game = useRef(createStarPuzzle(level))
-  const sink = useRef({ paused, onCollect, onComplete })
+  const sink = useRef({ paused, onCollect, onComplete, onEffect })
   const bay = useRef<Bay | null>(null)
   const grouped = useRef<Flash | null>(null)
   const trail = useRef<Trail | null>(null)
@@ -234,9 +278,9 @@ export default function StarRescue({ level, paused, onCollect, onComplete }: Arc
   const [touch, setTouch] = useState(false)
 
   useEffect(() => {
-    sink.current = { paused, onCollect, onComplete }
+    sink.current = { paused, onCollect, onComplete, onEffect }
     if (!paused) canvas.current?.focus({ preventScroll: true })
-  }, [paused, onCollect, onComplete])
+  }, [paused, onCollect, onComplete, onEffect])
 
   useEffect(() => {
     const hands = matchMedia('(pointer: coarse)')
@@ -253,13 +297,18 @@ export default function StarRescue({ level, paused, onCollect, onComplete }: Arc
       trail.current = { module, landedAt: landingModule(game.current).y, started: now }
     }
     const move: StarMove = moveStarPuzzle(game.current, action)
+    if (move.state !== game.current) {
+      if (move.clearedRows.length) sink.current.onEffect?.('pop')
+      else if (move.landed || action === 'turn') sink.current.onEffect?.('tap')
+      else if (action === 'trade') sink.current.onEffect?.('launch')
+    }
     game.current = move.state
     live.current = true
     if (move.landed || action === 'lower') falling.current = 0
     if (move.vented) notice.current = { text: 'Bay cleared. Your cards are safe.', until: now + 1700 }
     else if (move.asteroidShifted) notice.current = { text: 'Asteroid moved', until: now + 1050 }
     if (move.clearedRows.length) {
-      grouped.current = { rows: move.clearedRows, started: now, end: now + 275, slots: move.slots, complete: move.state.complete }
+      grouped.current = { rows: move.clearedRows, started: now, end: now + (move.slots.length ? 480 : 275), slots: move.slots, complete: move.state.complete }
     }
   }, [])
 
@@ -283,14 +332,14 @@ export default function StarRescue({ level, paused, onCollect, onComplete }: Arc
       field.width = Math.round(width * dpr)
       field.height = Math.round(height * dpr)
       const { rows, columns } = game.current
-      const wide = width >= 775 && width >= height * 1.16
-      const spare = touch ? 173 : wide ? 84 : 123
-      const cell = Math.max(9, Math.floor(Math.min(49, (height - spare) / rows, (width - (wide ? 90 : 38)) / columns)))
+      const wide = width >= 650 && width >= height * 1.16
+      const spare = wide ? touch ? 148 : 84 : touch ? 198 : 139
+      const cell = Math.max(9, Math.floor(Math.min(49, (height - spare) / rows, (width - (wide ? 482 : 46)) / columns)))
       const gridWidth = cell * columns
       const gridHeight = cell * rows
       bay.current = {
         x: Math.round((width - gridWidth) / 2),
-        y: Math.max(wide ? 52 : 98, Math.round((height - gridHeight + (wide ? 18 : touch ? 20 : 60)) / 2)),
+        y: Math.max(wide ? 53 : 107, Math.round((height - gridHeight + (wide ? touch ? -27 : 18 : touch ? 20 : 76)) / 2)),
         width: gridWidth, height: gridHeight, cell, wide, dpr,
       }
     }
@@ -322,6 +371,15 @@ export default function StarRescue({ level, paused, onCollect, onComplete }: Arc
         ctx.setTransform(frame.dpr, 0, 0, frame.dpr, 0, 0)
         ctx.imageSmoothingEnabled = false
         ctx.clearRect(0, 0, width, height)
+        if (!reduce && !sink.current.paused) {
+          for (let i = 0; i < 36; i++) {
+            const px = ((i * 179 + 54) % 997) / 997 * width
+            if (px > frame.x - 20 && px < frame.x + frame.width + 20) continue
+            const py = (i * 103 + now * (.001 + i % 3 * .002)) % height
+            const pulse = .5 + .5 * Math.sin(now / 650 + i * 1.3)
+            diamond(ctx, px, py, 1 + 1.7 * pulse, i % 3 ? '#e4f5ff99' : '#ffeaaaad')
+          }
+        }
         drawBay(ctx, game.current, frame, now, reduce ? null : grouped.current)
         if (!reduce && trail.current && now - trail.current.started < 150) {
           drawDropTrail(ctx, frame, trail.current, now - trail.current.started)
@@ -331,7 +389,7 @@ export default function StarRescue({ level, paused, onCollect, onComplete }: Arc
           const hint = notice.current.text
           ctx.font = '800 14px Nunito, system-ui, sans-serif'
           const span = ctx.measureText(hint).width + 26
-          const markerY = Math.min(frame.y + frame.height + 19, height - (touch ? 67 : 40))
+          const markerY = Math.min(frame.y + frame.height + 19, height - (touch ? 103 : 40))
           vesselPanel(ctx, frame.x + (frame.width - span) / 2, markerY, span, 35, '#b3ccd9')
           text(ctx, hint, frame.x + (frame.width - span) / 2 + 13, markerY + 23, 14)
         }
@@ -383,9 +441,10 @@ export default function StarRescue({ level, paused, onCollect, onComplete }: Arc
   return <div style={{
     position: 'absolute', inset: 0, background: 'linear-gradient(180deg, transparent 29%, #15243ed7 100%), linear-gradient(' + tint + ', ' + tint + '), url(' + art + '/star-rescue.webp) center / cover no-repeat #14223d',
   }}>
-    <canvas ref={canvas} aria-label="Tense Stack falling blocks game" aria-description="Fill complete rows to find verb tense cards." data-star-level={level + 1} tabIndex={0}
+    <canvas ref={canvas} aria-label="Plot Stack falling blocks game" aria-description="Clear glowing rows to find choices and consequences. Press C to trade the next block once per drop." data-star-level={level + 1} tabIndex={0}
       style={{ width: '100%', height: '100%', outline: 'none', touchAction: 'none' }}
       onKeyDown={event => {
+        if (event.ctrlKey || event.metaKey || event.altKey) return
         const action = keys[event.code]
         if (!action) return
         event.preventDefault()
@@ -393,13 +452,14 @@ export default function StarRescue({ level, paused, onCollect, onComplete }: Arc
       }}
       onPointerDown={down} onPointerMove={move} onPointerUp={up}
       onPointerCancel={() => { gesture.current = null }} />
-    {touch && <div role="group" aria-label="Tense Stack touch controls" style={{
+    {touch && <div role="group" aria-label="Plot Stack touch controls" style={{
       position: 'absolute', bottom: 'max(12px, env(safe-area-inset-bottom))', left: '50%',
       transform: 'translateX(-50%)', display: 'flex', gap: 8,
     }}>
       <button type="button" aria-label="Move crate left" title="Move left" style={controlStyle} onClick={() => press('left')}><ArrowLeft size={22} aria-hidden="true" /></button>
       <button type="button" aria-label="Move crate right" title="Move right" style={controlStyle} onClick={() => press('right')}><ArrowRight size={22} aria-hidden="true" /></button>
       <button type="button" aria-label="Turn crate" title="Turn" style={controlStyle} onClick={() => press('turn')}><RotateCw size={20} aria-hidden="true" /></button>
+      <button type="button" aria-label="Trade with next block" title="Trade" style={controlStyle} onClick={() => press('trade')}><ArrowLeftRight size={21} aria-hidden="true" /></button>
       <button type="button" aria-label="Drop crate" title="Drop" style={controlStyle} onClick={() => press('drop')}><ArrowDown size={22} aria-hidden="true" /></button>
     </div>}
   </div>

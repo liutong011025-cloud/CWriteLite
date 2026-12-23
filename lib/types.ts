@@ -48,6 +48,8 @@ export type DramaLine = {
     text: string;
 };
 export type DramaActor = { characterId: string; x: number; y: number; scale: number; flipped: boolean };
+/** Centre and size in stage percentages. Only the card id is stored, never a student-supplied asset URL. */
+export type DramaProp = {cardId:string; x:number; y:number; size:number};
 export type DramaComicLayout = {
     width: number;
     height: number;
@@ -62,6 +64,7 @@ export type DramaScene = {
     backgroundImageUrl: string;
     notes: string;
     actors: DramaActor[];
+    props?: DramaProp[];
     lines: DramaLine[];
     archivedLines?: DramaLine[];
     comicLayout?: DramaComicLayout;

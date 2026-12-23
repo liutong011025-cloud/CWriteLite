@@ -1,3 +1,4 @@
+import { detailPacks } from './wonder-cards'
 import { arcadeCardImage, arcadeCards, arcadeCardPacks, type ArcadeCard, type ArcadeGameId } from './arcade-cards'
 
 const gardenTrailCards = [
@@ -47,7 +48,7 @@ const gardenTrailCards = [
   },
 ] as const
 
-export const mazeCardPacks = [
+export const earlierMazePacks = [
   {
     id: 'garden-trail',
     title: 'Garden Trail',
@@ -215,7 +216,9 @@ export const mazeCardPacks = [
   },
 ] as const
 
+export const mazeCardPacks = detailPacks
 export const archivedMazeCards = [
+  ...earlierMazePacks.flatMap<(typeof earlierMazePacks)[number]['cards'][number]>(pack => pack.cards),
   {
     id: 'without-warning',
     term: 'without warning',
@@ -327,6 +330,13 @@ export type ArcadeUnlockedLevels = Record<ArcadeGameId, number>
 
 export function backpackCardImage(id: BackpackCardId) {
   const word = mazeCards.find(card => card.id === id)
+  if (word && 'series' in word) return '/idea-playground/wonder/' + word.art + '.webp'
   if (word) return '/word-maze/cards/' + ('art' in word ? word.art : word.id) + '.webp'
   return arcadeCardImage(id as ArcadeCard['id'])
+}
+
+export function backpackObjectImage(id: string) {
+  const card = backpackCards.find(entry => entry.id === id)
+  if (!card || (card.kind !== 'Story item' && id !== 'maze-lantern' && id !== 'maze-telescope')) return ''
+  return '/idea-playground/wonder/' + card.id + '.webp'
 }

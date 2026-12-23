@@ -57,6 +57,27 @@ main:is([data-stage="river-crossing"], [data-stage="star-rescue"], [data-stage="
 }
 
 .arcade-game-header button:hover { background: #304c54; }
+.arcade-levels { display: flex; gap: 2px; }
+.arcade-levels button { font: 900 16px Nunito, sans-serif; width: 36px; }
+.arcade-levels button[aria-pressed=true] {
+  color: var(--arcade-ink);
+  background: #ffe2a8;
+  border-color: #fff4dc;
+  cursor: default;
+}
+@media (max-width: 600px) {
+  .arcade-playground:is([data-arcade="star-rescue"], [data-arcade="bubble-pop"]) .arcade-game-header {
+    gap: 4px;
+    right: max(6px, env(safe-area-inset-right));
+  }
+  .arcade-playground:is([data-arcade="star-rescue"], [data-arcade="bubble-pop"]) .arcade-game-header button {
+    width: 34px;
+    height: 36px;
+  }
+  .arcade-playground:is([data-arcade="star-rescue"], [data-arcade="bubble-pop"]) .arcade-game-hint {
+    bottom: max(80px, 20vh);
+  }
+}
 .arcade-playground button:focus-visible { outline: 3px solid #edca7f; outline-offset: 2px; }
 
 .arcade-game-hint {

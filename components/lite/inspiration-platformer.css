@@ -73,6 +73,8 @@ main[data-stage="phrase-adventure"] ~ .site-footer { display: none; }
   box-shadow: inset 0 1px #b5d9ce29, 0 3px #10262b8c;
 }
 .pixel-adventure--arcade .pixel-back { white-space: normal; }
+.quest-nav {display:flex;gap:7px;pointer-events:auto}
+.quest-nav .pixel-back {display:grid;place-items:center;width:39px;height:39px;padding:0}
 .pixel-adventure--arcade :is(.pixel-back, .pixel-audio-toggle, .pixel-controls button):hover { background: #354f50; }
 .pixel-adventure--arcade .pixel-audio-toggle { top: calc(clamp(12px, 2vh, 24px) + 44px); }
 .pixel-adventure--arcade .pixel-audio-toggle span:first-child { color: #ead79f; }
@@ -90,6 +92,22 @@ main[data-stage="phrase-adventure"] ~ .site-footer { display: none; }
 .pixel-adventure--arcade .pixel-game-progress span {
   border-radius: inherit;
   background: linear-gradient(90deg, #a0d3bb, #f4d692);
+}
+.quest-stop {
+  position: absolute;
+  top: 50%;
+  width: 11px;
+  height: 11px;
+  border: 2px solid currentColor;
+  border-radius: 2px;
+  transform: translate(-50%, -50%) rotate(45deg);
+  background: #183539;
+  box-shadow: 0 0 0 1px #143338;
+}
+.quest-stop[data-lit="true"] {
+  background: currentColor;
+  border-color: #fff4ce;
+  box-shadow: 0 0 7px currentColor;
 }
 
 .pixel-adventure--arcade .pixel-game-notice {
@@ -121,6 +139,14 @@ main[data-stage="phrase-adventure"] ~ .site-footer { display: none; }
 
 @media (pointer: coarse) {
   .phrase-first-instructions { bottom: max(71px, calc(env(safe-area-inset-bottom) + 56px)); }
+  .pixel-adventure--arcade .pixel-controls {
+    right: max(16px, env(safe-area-inset-right));
+    left: max(16px, env(safe-area-inset-left));
+    bottom: max(10px, env(safe-area-inset-bottom));
+    pointer-events: none;
+  }
+  .pixel-adventure--arcade .pixel-controls button { pointer-events: auto; min-width: 56px; min-height: 46px; }
+  .pixel-adventure--arcade .pixel-controls button:last-child { margin-inline-start: auto; }
 }
 
 .phrase-adventure-dialog {
@@ -181,6 +207,19 @@ main[data-stage="phrase-adventure"] ~ .site-footer { display: none; }
 .phrase-adventure-dialog ul { padding-inline-start: 1.3rem; line-height: 1.5; }
 .phrase-adventure-dialog li + li { margin-top: .5rem; }
 .phrase-adventure-dialog-actions { display: flex; flex-wrap: wrap; gap: .6rem; }
+.quest-recap { display: grid; gap: .6rem; margin: 1rem 0; }
+.quest-recap > div {
+  display: flex;
+  align-items: center;
+  gap: .85rem;
+  padding: .65rem;
+  background: #fffdf1ba;
+  border: 1px solid #dcc392;
+  border-radius: 12px;
+}
+.quest-recap img { width: clamp(50px, 10vw, 82px); max-height: 110px; object-fit: contain; }
+.quest-recap strong { font: bold 1.15rem Georgia, serif; color: #205349; }
+.quest-recap p { margin: .2em 0 0; font-size: .95rem; line-height: 1.35; }
 
 @media (max-aspect-ratio: 4/3) {
   .pixel-adventure--arcade .pixel-game-stage canvas {

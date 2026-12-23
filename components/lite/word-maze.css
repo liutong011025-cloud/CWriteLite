@@ -394,8 +394,11 @@ main[data-stage="word-maze"] ~ .site-footer {
 
 .word-maze-title-mosaic {
   position: absolute;
-  display: grid;
-  place-items: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: min(2cqb, 1.5cqi);
   box-sizing: border-box;
   border: 1px solid var(--maze-mural-edge);
   overflow: hidden;
@@ -423,7 +426,7 @@ main[data-stage="word-maze"] ~ .site-footer {
 .word-maze-title-pixels {
   position: relative;
   display: grid;
-  inline-size: min(75%, calc(13.5cqb * var(--maze-title-columns) / 7));
+  inline-size: min(79%, calc(7.5cqb * var(--maze-title-columns) / 7));
   aspect-ratio: var(--maze-title-columns) / 7;
   grid-template-columns: repeat(var(--maze-title-columns), minmax(0, 1fr));
   grid-template-rows: repeat(7, minmax(0, 1fr));
@@ -431,6 +434,44 @@ main[data-stage="word-maze"] ~ .site-footer {
 }
 
 .word-maze-title-pixels [data-lit] { background: linear-gradient(180deg, var(--maze-title-ink), color-mix(in srgb, var(--maze-title-ink), #e4be7c 18%)); }
+
+.detail-trail {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  inline-size: min(69%, 45cqb);
+  background: linear-gradient(var(--maze-mural-edge) 0 0) center / 96% 1px no-repeat;
+}
+.detail-trail i {
+  display: grid;
+  place-items: center;
+  inline-size: calc(var(--maze-tile-size) * .77);
+  aspect-ratio: 1;
+  border: 1px solid var(--maze-mural-edge);
+  border-radius: 50%;
+  color: #e5eceaa8;
+  background: #172731;
+  transition: background .35s, color .35s, box-shadow .35s;
+}
+.detail-trail i[data-found="true"] {
+  color: #764726;
+  background: #ffdf96;
+  border-color: #fff3bd;
+  box-shadow: 0 0 10px #ffd282aa, inset 0 -2px #bc753b99;
+}
+.detail-trail i[data-found="true"][data-item="true"] {
+  color: #183d52;
+  background: #8bf1e3;
+  border-color: #dffdf3;
+  box-shadow: 0 0 10px #64ffe8aa, inset 0 -2px #348db699;
+}
+.word-maze-title-mosaic[data-unlocked="true"] {
+  border-color: #acefd2;
+  box-shadow: inset 0 0 0 3px #1c3935, inset 0 0 20px #85ffd78c;
+}
+.detail-trail svg,
+.word-maze-token svg,
+.word-maze-exit svg { inline-size: 65%; block-size: auto; }
 
 .word-maze-light {
   inline-size: clamp(3px, calc(var(--maze-tile-size) * .1), 9px);
@@ -460,7 +501,33 @@ main[data-stage="word-maze"] ~ .site-footer {
   text-shadow: 0 1px #fff2ac;
 }
 
-.word-maze-token { animation: maze-token-shine 2.9s ease-in-out infinite; }
+.word-maze-token {
+  --item-size: calc(var(--maze-tile-size) * .78);
+  background: linear-gradient(140deg, #fff6b9 0 38%, #ffe298 39% 74%, #efbf74 75%);
+  animation: maze-token-shine 2.9s ease-in-out infinite;
+}
+.word-maze-token[data-item="true"] {
+  color: #164853;
+  border-color: #d1fff9;
+  background: linear-gradient(140deg, #c1fff9 0 38%, #75edd2 39% 74%, #5cd2c4 75%);
+  box-shadow: inset 0 0 0 2px #2b6879, inset 0 -4px #4699a1;
+  animation-delay: -.9s;
+}
+.word-maze-floor:has(.word-maze-token)::before,
+.word-maze-floor:has(.word-maze-exit.is-open)::before {
+  content: '';
+  position: absolute;
+  inline-size: var(--maze-tile-size);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, #fcd8906b 18%, transparent 71%);
+  box-shadow: 0 0 calc(var(--maze-tile-size) * .35) #ffcb7540;
+}
+.word-maze-floor:has(.word-maze-token[data-item="true"])::before,
+.word-maze-floor:has(.word-maze-exit.is-open)::before {
+  background: radial-gradient(ellipse, #83faecaa 18%, transparent 71%);
+  box-shadow: 0 0 calc(var(--maze-tile-size) * .35) #64ffe859;
+}
 
 .word-maze-exit {
   aspect-ratio: 1;
@@ -472,16 +539,23 @@ main[data-stage="word-maze"] ~ .site-footer {
 }
 
 .word-maze-exit.is-open {
-  border-color: #dcf5bd;
-  background: linear-gradient(142deg, #a7e4ad, #68a19e);
+  --item-size: calc(var(--maze-tile-size) * .88);
+  border-color: #edffed;
+  background: linear-gradient(142deg, #c3ff9e, #58e8b2);
   box-shadow: inset 0 0 0 2px #446e64, inset 0 0 0 4px #e7ffd069;
   color: #253b38;
   text-shadow: 0 1px #e0ffc1;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .word-maze-exit.is-open { animation: detail-gate 1s ease-in-out infinite alternate; }
+  @keyframes detail-gate { to { scale: 1.11; filter: brightness(1.16); } }
+}
+
 @keyframes maze-token-shine {
-  0%, 88%, 100% { filter: brightness(1); }
-  91% { filter: brightness(1.22); }
+  0%, 100% { filter: brightness(1); translate: 0 3%; }
+  50% { filter: brightness(1.08); translate: 0 -5%; }
+  65% { filter: brightness(1.25); }
 }
 
 .word-maze-mover {
@@ -516,7 +590,16 @@ main[data-stage="word-maze"] ~ .site-footer {
 }
 .word-maze-player[data-facing="right"] img { transform: scaleX(-1); }
 .word-maze-player[data-moving="true"] img { animation: maze-pixel-step .26s ease-in-out infinite alternate; }
-.word-maze-player[data-grace="true"] { opacity: .68; }
+.word-maze-player[data-grace="true"]::after {
+  content: '';
+  position: absolute;
+  inline-size: calc(var(--maze-tile-size) * 1.24);
+  aspect-ratio: 1;
+  border: 2px solid #baffef;
+  border-radius: 50%;
+  background: linear-gradient(130deg, #d9ffff8c, transparent 38%);
+  box-shadow: inset 0 0 7px #8affedaf, 0 0 10px #62efcc;
+}
 @keyframes maze-pixel-step { to { translate: 0 -7%; } }
 
 .word-maze-beetle {
@@ -606,8 +689,11 @@ main[data-stage="word-maze"] ~ .site-footer {
   pointer-events: none;
 }
 
-.word-maze-first-hint { animation: word-maze-first-hint 3.35s ease both; }
+.word-maze-first-hint { animation: word-maze-first-hint 5.5s ease both; }
 .word-maze-searchlight-note { border-color: #dab4d1aa; background: #332a44e8; }
+.word-maze-board[data-hint-top="true"] :is(.word-maze-first-hint, .word-maze-searchlight-note) {
+  inset-block: max(13px, env(safe-area-inset-top)) auto;
+}
 
 .word-maze-status {
   inset-block-start: 50%;
@@ -618,6 +704,7 @@ main[data-stage="word-maze"] ~ .site-footer {
 
 .word-maze-status:has(button) { padding: 10px 14px; pointer-events: auto; }
 .word-maze-status button { margin-block-start: 6px; }
+.detail-finish { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 
 @keyframes word-maze-first-hint {
   0%, 100% { opacity: 0; }
@@ -729,7 +816,7 @@ main[data-stage="word-maze"] ~ .site-footer {
 .word-maze .word-maze-card-actions button:hover:not(:disabled) { background: #254537; }
 
 @media (max-width: 560px) {
-  .word-maze-title-pixels { inline-size: min(87%, calc(13.5cqb * var(--maze-title-columns) / 7)); }
+  .word-maze-title-pixels { inline-size: min(87%, calc(7.5cqb * var(--maze-title-columns) / 7)); }
   .word-maze-card-body { grid-template-columns: minmax(0, 1fr); }
   .word-maze-card-art {
     grid-row: 1;

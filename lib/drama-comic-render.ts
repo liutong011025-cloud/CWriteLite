@@ -4,6 +4,8 @@ import { adventureTopic } from './adventure-topics';
 import { placeDramaBubble, type Rect } from './drama-bubble-layout';
 import { DRAMA_ACTOR_WIDTH, sceneTitle } from './drama';
 import { videoAsset } from './video-assets';
+import { storyItemById } from './story-items';
+import { backpackObjectImage } from './backpack-cards';
 import type { ComicSource } from './drama-comic-source';
 
 const CARD = 656, PAD = 24, GAP = 4, PICTURE = 640, STAGE = 440;
@@ -52,6 +54,15 @@ async function stagePicture(scene: ComicSource['scenes'][number], source: ComicS
         if (width <= 0 || height <= 0) continue;
         const crop = width===info.width && height===info.height ? data : await sharp(data).extract({left:Math.max(-left,0),top:Math.max(-top,0),width,height}).png().toBuffer();
         layers.push({input:crop,left:Math.max(left,0),top:Math.max(top,0)});
+    }
+    for (const item of scene.props || []) {
+        const card = storyItemById.get(item.cardId);
+        if (!card) continue;
+        const width = Math.round(PICTURE*item.size/100), height = Math.round(stageHeight*item.size/100);
+        const input = await sharp(await get(backpackObjectImage(card.id)))
+          .resize(width,height,{fit:'contain',background:'#00000000'}).png().toBuffer();
+        layers.push({input, left:bound(Math.round(PICTURE*item.x/100-width/2),0,PICTURE-width),
+          top:bound(Math.round(stageHeight*item.y/100-height/2),0,stageHeight-height)});
     }
     const bounds = actors.map(a=>a.bounds), occupied: Rect[] = [];
     const shown = new Set<number>();

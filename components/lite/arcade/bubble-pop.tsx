@@ -2,10 +2,11 @@
 
 import { useEffect, useRef } from 'react'
 import {
-  advanceBubbleRound, aimGuide, bubblePosition, bubbleRadius, fireBubble, newBubbleRound,
+  advanceBubbleRound, guideShot, bubblePosition, bubbleRadius, fireBubble, newBubbleRound,
   shellPosition, sweepAngle, trackPosition, world, type BubbleColor, type BubbleRound,
 } from './bubble-engine'
-import type { ArcadeGameProps } from './arcade-game-types'
+import type { ArcadeGameProps, ArcadeSlot } from './arcade-game-types'
+import { rewardMark } from './arcade-rewards'
 
 const palette = {
   coral: { edge: '#8a3e54', shade: '#d66875', main: '#f6a1a3', shine: '#fff0cf' },
@@ -15,6 +16,7 @@ const palette = {
 }
 type View = { width: number; height: number; scale: number; left: number; top: number; dpr: number }
 type Spark = { x: number; y: number; leftUntil: number; color: BubbleColor; pop: boolean }
+type Pickup = { slots: ArcadeSlot[]; x: number; y: number; start: number; duration: number }
 const paintedOrbs = new Map<string, HTMLCanvasElement>()
 
 function stepCircle(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, color: string) {
@@ -135,6 +137,12 @@ function paintBackground(ctx: CanvasRenderingContext2D, view: View, second: bool
 }
 
 function paintRails(ctx: CanvasRenderingContext2D, round: BubbleRound) {
+  const glass = ctx.createLinearGradient(0, 25, 0, 311)
+  glass.addColorStop(0, '#1d163ab5')
+  glass.addColorStop(.68, round.level ? '#28174598' : '#19234a86')
+  glass.addColorStop(1, '#281d4100')
+  ctx.fillStyle = glass
+  ctx.fillRect(world.left - 2, 26, world.right - world.left + 4, 285)
   const metal = ctx.createLinearGradient(0, 28, 0, 307)
   metal.addColorStop(0, '#e8be99')
   metal.addColorStop(.6, '#ab87b6')
@@ -170,6 +178,70 @@ function paintRails(ctx: CanvasRenderingContext2D, round: BubbleRound) {
       ctx.fillStyle = '#fff0bf'
       ctx.fillRect(x - 1, Math.round(y) - 1, 2, 2)
     }
+  }
+}
+
+function bubbleLabel(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, colour = '#fff3cc') {
+  ctx.save()
+  ctx.font = `900 ${size}px Nunito, system-ui, sans-serif`
+  ctx.textAlign = 'center'
+  ctx.fillStyle = colour
+  ctx.fillText(text, x, y)
+  ctx.restore()
+}
+
+function storyRibbon(ctx: CanvasRenderingContext2D, round: BubbleRound, pickup: Pickup | null, now: number) {
+  const metal = ctx.createLinearGradient(0, 6, 0, 48)
+  metal.addColorStop(0, '#fee2b2')
+  metal.addColorStop(.45, '#dcb4ad')
+  metal.addColorStop(1, '#9270a6')
+  ctx.beginPath()
+  ctx.roundRect(11, 5, 298, 40, 12)
+  ctx.fillStyle = round.level ? '#33244b' : '#2d2a51'
+  ctx.fill()
+  ctx.strokeStyle = metal
+  ctx.lineWidth = 1.8
+  ctx.stroke()
+  bubbleLabel(ctx, 'Opening & Ending Pop', 111, 23, 14)
+  bubbleLabel(ctx, round.level ? 'Echo an opening in your ending' : 'Match three to uncover clues', 111, 36, 8.5, '#e8cfef')
+  for (const slot of [0, 1, 2] as const) {
+    const x = 223 + slot * 31
+    const found = round.found.has(slot) && !pickup?.slots.includes(slot)
+    ctx.beginPath()
+    ctx.arc(x, 25, 12, 0, Math.PI * 2)
+    ctx.fillStyle = found ? '#866033' : '#1d1537'
+    ctx.fill()
+    ctx.lineWidth = 1.3
+    ctx.strokeStyle = found ? '#ffda7f' : '#9f84af'
+    ctx.stroke()
+    ctx.globalAlpha = found ? 1 : .47
+    rewardMark(ctx, 'pop', round.level, slot, x, 25, 17)
+    ctx.globalAlpha = 1
+  }
+  if (!pickup) return
+  const t = Math.min(1, (now - pickup.start) / pickup.duration)
+  for (const slot of pickup.slots) {
+    const x = pickup.x + (223 + slot * 31 - pickup.x) * t
+    const y = pickup.y + (25 - pickup.y) * t * t
+    const radius = 12 + 5 * Math.sin(t * Math.PI)
+    ctx.beginPath()
+    ctx.arc(x, y, radius, 0, Math.PI * 2)
+    ctx.fillStyle = '#835058'
+    ctx.fill()
+    ctx.strokeStyle = '#ffe68a'
+    ctx.stroke()
+    rewardMark(ctx, 'pop', round.level, slot, x, y, radius * 1.5)
+  }
+}
+
+function echoRing(ctx: CanvasRenderingContext2D, x: number, y: number, time: number) {
+  for (let i = 0; i < 4; i++) {
+    ctx.beginPath()
+    const start = time * 2 + i * Math.PI / 2
+    ctx.arc(x, y, 14, start, start + Math.PI / 2 - .06)
+    ctx.strokeStyle = ['#ffd78e', '#f4aad3', '#95ecff', '#8ff0c4'][i]
+    ctx.lineWidth = 2.8
+    ctx.stroke()
   }
 }
 
@@ -209,6 +281,7 @@ export default function BubblePop({ level, paused, onCollect, onComplete, onEffe
   const props = useRef({ paused, onCollect, onComplete, onEffect })
   const view = useRef<View | null>(null)
   const sparks = useRef<Spark[]>([])
+  const pickup = useRef<Pickup | null>(null)
 
   useEffect(() => {
     props.current = { paused, onCollect, onComplete, onEffect }
@@ -234,13 +307,15 @@ export default function BubblePop({ level, paused, onCollect, onComplete, onEffe
       const rect = board.getBoundingClientRect()
       if (rect.width <= 1 || rect.height <= 1) return
       const dpr = Math.min(2, window.devicePixelRatio || 1)
-      const scale = Math.min(rect.width / world.width, rect.height / world.height)
+      // Keep the navigation buttons out of the ribbon in portrait mode.
+      const reserve = rect.width - world.width * rect.height / world.height < 490 ? 56 : 0
+      const scale = Math.min(rect.width / world.width, (rect.height - reserve) / world.height)
       board.width = Math.round(rect.width * dpr)
       board.height = Math.round(rect.height * dpr)
       view.current = {
         width: rect.width, height: rect.height, scale, dpr,
         left: (rect.width - world.width * scale) / 2,
-        top: (rect.height - world.height * scale) / 2,
+        top: (rect.height + reserve - world.height * scale) / 2,
       }
     }
     const observer = new ResizeObserver(resize)
@@ -253,21 +328,26 @@ export default function BubblePop({ level, paused, onCollect, onComplete, onEffe
       const dt = previously ? Math.min(.055, (now - previously) / 1000) : 0
       previously = now
       if (!props.current.paused && !document.hidden) {
-        const slices = round.current.shot ? Math.max(1, Math.ceil(dt * 150)) : 1
+        const pending = pickup.current
+        if (pending && now - pending.start >= pending.duration) {
+          pickup.current = null
+          for (const slot of pending.slots) props.current.onCollect(slot)
+          if (round.current.won) props.current.onComplete()
+        }
+        const slices = pending ? 0 : round.current.shot ? Math.max(1, Math.ceil(dt * 150)) : 1
         for (let piece = 0; piece < slices; piece++) {
           const result = advanceBubbleRound(round.current, dt / slices)
           round.current = result.round
           if (result.impact && result.impact.kind !== 'escape') {
             const pop = result.impact.kind === 'pop'
             sparks.current.push({ ...result.impact, leftUntil: now + 300, pop })
-            if (!result.cards.length) props.current.onEffect?.(pop ? 'pop' : 'tap')
+            props.current.onEffect?.(pop ? 'pop' : 'tap')
           }
-          for (const card of result.cards) props.current.onCollect(card)
-          if (result.round.won) {
-            if (result.cards.length) props.current.onComplete()
+          if (result.cards.length && result.impact) {
+            pickup.current = { slots: result.cards, x: result.impact.x, y: result.impact.y, start: now, duration: reducedMotion ? 1 : 435 }
             break
           }
-          if (result.cards.length) break
+          if (result.round.won) break
         }
       }
 
@@ -282,14 +362,38 @@ export default function BubblePop({ level, paused, onCollect, onComplete, onEffe
         paintRails(ctx, current)
 
         const angle = sweepAngle(current.clock)
-        if (!current.shot && !current.won) {
-          const guide = aimGuide(current)
-          ctx.fillStyle = '#fff3d7d5'
-          for (const p of guide) ctx.fillRect(Math.round(p.x - 1), Math.round(p.y - 1), 2, 2)
+        if (!current.shot && !current.won && !pickup.current) {
+          const guide = guideShot(current)
+          const tint = guide.reward ? '#ffe479' : guide.match ? '#96ffdc' : '#fff3d7d5'
+          for (const p of guide.points) stepCircle(ctx, p.x, p.y, guide.match ? 1.9 : 1.25, tint)
+          const end = guide.points.at(-1)
+          if (end && guide.match) {
+            ctx.beginPath()
+            ctx.arc(end.x, end.y, 6, 0, Math.PI * 2)
+            ctx.lineWidth = 1.3
+            ctx.strokeStyle = tint
+            ctx.stroke()
+          }
         }
         current.trains.forEach((row, lane) => row.forEach((item, index) => {
           const pos = bubblePosition(level, current.clock, lane, row.length, index)
           drawBubble(ctx, pos.x, pos.y, bubbleRadius, item.color, item.card !== undefined)
+          if (item.card !== undefined) {
+            ctx.beginPath()
+            ctx.arc(pos.x, pos.y, bubbleRadius - .5, 0, Math.PI * 2)
+            ctx.strokeStyle = '#fff3ac'
+            ctx.lineWidth = 1.35
+            ctx.stroke()
+            ctx.beginPath()
+            ctx.arc(pos.x, pos.y, 7.4, 0, Math.PI * 2)
+            ctx.fillStyle = '#553453'
+            ctx.fill()
+            rewardMark(ctx, 'pop', level, item.card, pos.x, pos.y, 13.5)
+            if (!reducedMotion) {
+              const angle = current.clock * 2.8 + item.card
+              stepCircle(ctx, pos.x + 12 * Math.cos(angle), pos.y + 12 * Math.sin(angle), 1.5, '#fffee1')
+            }
+          }
         }))
         if (level === 1) paintShell(ctx, current.clock)
         if (current.shot) {
@@ -302,6 +406,7 @@ export default function BubblePop({ level, paused, onCollect, onComplete, onEffe
             ctx.globalAlpha = 1
           }
           drawBubble(ctx, flying.x, flying.y, bubbleRadius, flying.color)
+          if (current.echo === 2) echoRing(ctx, flying.x, flying.y, reducedMotion ? 0 : current.clock)
         }
         sparks.current = sparks.current.filter(spark => spark.leftUntil > now)
         for (const spark of sparks.current) {
@@ -350,10 +455,17 @@ export default function BubblePop({ level, paused, onCollect, onComplete, onEffe
         ctx.lineWidth = .6
         ctx.strokeRect(180, 342, 26, 20)
         drawBubble(ctx, 193, 355, 9, current.nextColor)
-        for (let slot = 0; slot < 3; slot++) {
-          ctx.fillStyle = current.found.has(slot as 0 | 1 | 2) ? '#f8db89' : '#5f476f'
-          ctx.fillRect(150 + slot * 10, 371, 6, 6)
-        }
+        ctx.beginPath()
+        ctx.roundRect(222, 325, 84, 37, 9)
+        ctx.fillStyle = '#2c203fec'
+        ctx.fill()
+        ctx.strokeStyle = current.echo === 2 ? '#ffdc85' : '#ba9ab7'
+        ctx.lineWidth = 1.2
+        ctx.stroke()
+        bubbleLabel(ctx, current.echo === 2 ? 'Echo ready!' : `Echo  ${current.echo}/2`, 264, 340, 10)
+        bubbleLabel(ctx, current.echo === 2 ? 'Hits any colour' : 'Pop two groups', 264, 353, 8.4, '#eac6ec')
+        if (!current.shot && current.echo === 2) echoRing(ctx, world.launcherX, world.launcherY, reducedMotion ? 0 : current.clock)
+        storyRibbon(ctx, current, pickup.current, now)
       }
 
       animation = requestAnimationFrame(tick)
@@ -378,14 +490,14 @@ export default function BubblePop({ level, paused, onCollect, onComplete, onEffe
   }, [level])
 
   function shoot() {
-    if (props.current.paused) return
+    if (props.current.paused || pickup.current) return
     const fired = fireBubble(round.current)
     if (fired === round.current) return
     round.current = fired
     props.current.onEffect?.('launch')
   }
 
-  return <canvas ref={canvas} tabIndex={0} aria-label="Proverb Pop game"
+  return <canvas ref={canvas} tabIndex={0} aria-label="Opening & Ending Pop" aria-description="Tap or press Space when the moving launcher lines up. Match three bubbles of one colour to uncover story clues. Two matches charge an Echo that copies any colour."
     style={{ width: '100%', height: '100%', touchAction: 'none', display: 'block' }}
     onPointerUp={event => {
       if (!event.isPrimary || event.button !== 0 || props.current.paused) return
